@@ -15,7 +15,8 @@ Cut points were moved to the quietest spot within ±0.3 s of the requested times
 
 ## Processing
 1. Lead vocal de-echo/de-reverb: MelBand Roformer De-Reverb-Echo V2 (audio-separator, overlap 2).
-2. Conversion on the dry lead: f0 rmvpe, pitch 0, index rate 0.5, protect 0.33.
+2. Conversion on the dry lead: f0 rmvpe, pitch 0, index rate 0.8, protect 0.2
+   (raised from 0.5 / 0.33 for closer voice likeness). Carti section +3.2 dB.
 3. Mix = instrumental + backing + converted dry lead + removed echo/reverb stem
    (kept in the original voice), limited to -1 dB, about -8.1 LUFS.
 4. Carti section raised +3.5 dB so every converted section sits within 0.5 dB
