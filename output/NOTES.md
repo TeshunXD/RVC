@@ -25,3 +25,10 @@ Cut points were moved to the quietest spot within ±0.3 s of the requested times
 - `injury_AI_cover_mix.mp3` / `.flac`: full mix
 - `stem_lead_converted_dry.flac`: spliced converted lead, no echo/reverb
 - `stem_lead_echo_reverb_removed.flac`: echo/reverb taken off the original lead
+
+## Vocal strength pass
+`stem_lead_converted_processed.flac` = the dry converted lead with:
+high-pass 90 Hz, -2.5 dB at 280 Hz (mud), +3 dB at 3.2 kHz (presence),
++2 dB high shelf at 9 kHz (air), compressor 3.5:1 at -20 dB,
+then +1.5 dB louder in the mix (`scripts/mix.py`). Converted sections now sit
+1.3-1.6 dB further forward over the beat than the original song's lead.
