@@ -67,6 +67,7 @@ def fall(start):
 
 
 g_w = fall(b1 - xf / 2) + ramp(b2 - xf / 2) * fall(b3 - xf / 2)
+g_w = g_w * 10 ** (float(sys.argv[4] if len(sys.argv) > 4 else 0) / 20)  # Weeknd section gain (dB)
 g_c = ramp(b1 - xf / 2) * fall(b2 - xf / 2) * 10 ** (float(sys.argv[3]) / 20)  # Carti section gain (dB)
 g_o = ramp(b3 - xf / 2)
 lead = weeknd * g_w + carti * g_c + dry * g_o
