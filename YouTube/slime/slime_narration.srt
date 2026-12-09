@@ -1,0 +1,784 @@
+1
+00:00:00,000 --> 00:00:02,149
+The last thing you remember is rain.
+
+2
+00:00:02,270 --> 00:00:03,620
+A crosswalk.
+
+3
+00:00:03,740 --> 00:00:04,865
+Headlights.
+
+4
+00:00:04,985 --> 00:00:06,235
+Then nothing.
+
+5
+00:00:06,655 --> 00:00:07,880
+And then...
+
+6
+00:00:08,000 --> 00:00:09,175
+something.
+
+7
+00:00:09,294 --> 00:00:10,494
+You're cold.
+
+8
+00:00:10,614 --> 00:00:11,664
+You're wet.
+
+9
+00:00:11,784 --> 00:00:13,584
+And you can't feel your arms.
+
+10
+00:00:13,704 --> 00:00:15,479
+Because you don't have arms.
+
+11
+00:00:15,899 --> 00:00:18,674
+You open your eyes, except you don't have eyes either.
+
+12
+00:00:18,794 --> 00:00:19,994
+You just...
+
+13
+00:00:20,114 --> 00:00:21,089
+see.
+
+14
+00:00:21,210 --> 00:00:22,484
+Everything.
+
+15
+00:00:22,605 --> 00:00:24,554
+In every direction at once.
+
+16
+00:00:24,675 --> 00:00:26,074
+A dark cave.
+
+17
+00:00:26,195 --> 00:00:27,620
+Dripping stone.
+
+18
+00:00:27,740 --> 00:00:29,065
+Glowing moss.
+
+19
+00:00:29,185 --> 00:00:31,860
+And in a puddle in front of you, your reflection.
+
+20
+00:00:31,980 --> 00:00:34,005
+A small, wobbly, blue blob.
+
+21
+00:00:34,424 --> 00:00:36,149
+You've been reincarnated.
+
+22
+00:00:36,269 --> 00:00:37,619
+As a slime.
+
+23
+00:00:38,339 --> 00:00:39,564
+Not a hero.
+
+24
+00:00:39,684 --> 00:00:41,184
+Not a chosen one.
+
+25
+00:00:41,304 --> 00:00:42,854
+Not even a goblin.
+
+26
+00:00:42,974 --> 00:00:44,174
+A slime.
+
+27
+00:00:44,294 --> 00:00:46,319
+The weakest monster in the world.
+
+28
+00:00:46,439 --> 00:00:49,789
+The one adventurers kill for practice before breakfast.
+
+29
+00:00:50,209 --> 00:00:54,109
+A voice rings inside your head, flat and calm, like a game menu.
+
+30
+00:00:54,229 --> 00:00:56,404
+Reincarnation complete.
+
+31
+00:00:56,524 --> 00:00:58,624
+Species: Slime.
+
+32
+00:00:58,744 --> 00:01:00,319
+Level one.
+
+33
+00:01:00,439 --> 00:01:03,064
+Unique skill acquired: Devour.
+
+34
+00:01:03,484 --> 00:01:04,634
+Devour.
+
+35
+00:01:04,754 --> 00:01:06,629
+You don't know what it means yet.
+
+36
+00:01:06,749 --> 00:01:08,474
+But you're about to find out.
+
+37
+00:01:08,894 --> 00:01:10,844
+Your first problem is simple.
+
+38
+00:01:10,964 --> 00:01:12,289
+You're starving.
+
+39
+00:01:12,409 --> 00:01:14,934
+Slimes, it turns out, are always hungry.
+
+40
+00:01:15,054 --> 00:01:18,354
+You wobble over to a patch of glowing moss and you just...
+
+41
+00:01:18,474 --> 00:01:19,750
+absorb it.
+
+42
+00:01:19,870 --> 00:01:22,219
+It slides into your body and dissolves.
+
+43
+00:01:22,640 --> 00:01:24,739
+Skill acquired: Glow.
+
+44
+00:01:25,459 --> 00:01:28,534
+Your body lights up, soft and blue, like a night light.
+
+45
+00:01:28,655 --> 00:01:30,355
+And that's when it clicks.
+
+46
+00:01:30,475 --> 00:01:32,175
+Whatever you eat, you learn.
+
+47
+00:01:32,595 --> 00:01:34,395
+That changes everything.
+
+48
+00:01:35,115 --> 00:01:38,390
+Over the next few days, you eat everything in that cave.
+
+49
+00:01:38,510 --> 00:01:40,335
+Stone, and you learn Harden.
+
+50
+00:01:40,455 --> 00:01:42,555
+Spider silk, and you learn Thread.
+
+51
+00:01:42,675 --> 00:01:47,525
+A bat's wing, and you learn Echo, which lets you hear the shape of the walls in the dark.
+
+52
+00:01:47,945 --> 00:01:49,345
+You're still small.
+
+53
+00:01:49,465 --> 00:01:50,965
+You're still a slime.
+
+54
+00:01:51,085 --> 00:01:52,985
+But you're not helpless anymore.
+
+55
+00:01:53,405 --> 00:01:54,780
+Then you meet him.
+
+56
+00:01:55,500 --> 00:01:59,550
+A cave lizard, three times your size, with teeth like broken glass.
+
+57
+00:01:59,670 --> 00:02:02,395
+He's been hunting slimes in this cave for years.
+
+58
+00:02:02,515 --> 00:02:04,440
+And tonight, he's hunting you.
+
+59
+00:02:04,860 --> 00:02:06,535
+You run, well, you bounce.
+
+60
+00:02:06,655 --> 00:02:07,705
+Fast.
+
+61
+00:02:07,825 --> 00:02:09,825
+He corners you against a wall.
+
+62
+00:02:09,945 --> 00:02:11,445
+His jaw opens.
+
+63
+00:02:11,865 --> 00:02:13,290
+And you remember.
+
+64
+00:02:13,410 --> 00:02:14,510
+Harden.
+
+65
+00:02:15,230 --> 00:02:18,555
+Your body turns to stone just as his teeth come down.
+
+66
+00:02:18,675 --> 00:02:19,800
+He bites.
+
+67
+00:02:19,920 --> 00:02:21,445
+He cracks a tooth.
+
+68
+00:02:21,565 --> 00:02:22,815
+He screams.
+
+69
+00:02:22,935 --> 00:02:27,885
+And while he's stunned, you shoot spider thread across his eyes and slip right past him.
+
+70
+00:02:28,305 --> 00:02:30,755
+For the first time in your new life, you won.
+
+71
+00:02:31,475 --> 00:02:32,825
+You don't eat him.
+
+72
+00:02:32,945 --> 00:02:34,870
+Something in you says not yet.
+
+73
+00:02:34,990 --> 00:02:36,315
+Not like this.
+
+74
+00:02:36,435 --> 00:02:42,335
+Instead, you leave him there, blind and confused, and you head for the one place you haven't explored.
+
+75
+00:02:42,455 --> 00:02:45,080
+The tunnel where the air smells like the outside.
+
+76
+00:02:45,500 --> 00:02:46,475
+Light.
+
+77
+00:02:46,595 --> 00:02:47,845
+Real light.
+
+78
+00:02:47,965 --> 00:02:49,065
+Trees.
+
+79
+00:02:49,185 --> 00:02:50,185
+Wind.
+
+80
+00:02:50,305 --> 00:02:52,305
+A whole world you've never seen.
+
+81
+00:02:52,725 --> 00:02:54,550
+And a little kid screaming.
+
+82
+00:02:55,270 --> 00:03:00,645
+A goblin girl, no older than ten, is pinned under a fallen log at the edge of a river.
+
+83
+00:03:00,765 --> 00:03:02,490
+Nobody else is around.
+
+84
+00:03:02,610 --> 00:03:03,935
+She's crying.
+
+85
+00:03:04,055 --> 00:03:08,080
+She sees you and cries harder, because a monster is coming toward her.
+
+86
+00:03:08,500 --> 00:03:09,950
+But you don't attack.
+
+87
+00:03:10,070 --> 00:03:13,170
+You slide under the log, harden your body, and push.
+
+88
+00:03:13,290 --> 00:03:14,415
+Slowly.
+
+89
+00:03:14,535 --> 00:03:16,060
+The log rolls off.
+
+90
+00:03:16,480 --> 00:03:17,955
+She stares at you.
+
+91
+00:03:18,075 --> 00:03:21,775
+You stare back, with all of your eyes, which is to say, none of them.
+
+92
+00:03:22,195 --> 00:03:23,395
+"You...
+
+93
+00:03:23,515 --> 00:03:25,065
+saved me?" she says.
+
+94
+00:03:25,785 --> 00:03:27,185
+Her name is Pip.
+
+95
+00:03:27,305 --> 00:03:29,430
+Her village is a day's walk away.
+
+96
+00:03:29,550 --> 00:03:31,525
+And her village is in trouble.
+
+97
+00:03:31,945 --> 00:03:33,470
+Pip takes you home.
+
+98
+00:03:33,590 --> 00:03:35,890
+The goblins don't trust you at first.
+
+99
+00:03:36,010 --> 00:03:37,310
+Why would they?
+
+100
+00:03:37,430 --> 00:03:39,005
+You're a monster too.
+
+101
+00:03:39,125 --> 00:03:41,150
+But Pip tells them what you did.
+
+102
+00:03:41,270 --> 00:03:46,720
+And their elder, an old goblin with one tusk named Grumbo, looks at you for a long time.
+
+103
+00:03:47,140 --> 00:03:49,440
+"A slime that helps people," he says.
+
+104
+00:03:49,560 --> 00:03:51,285
+"Now I've seen everything."
+
+105
+00:03:51,705 --> 00:03:53,130
+Here's what's wrong.
+
+106
+00:03:53,250 --> 00:03:57,450
+Every winter, a band of human raiders comes down from the mountains.
+
+107
+00:03:57,570 --> 00:03:58,970
+They take the food.
+
+108
+00:03:59,090 --> 00:04:00,590
+They take the tools.
+
+109
+00:04:00,710 --> 00:04:02,485
+Sometimes they take more.
+
+110
+00:04:02,605 --> 00:04:04,555
+The goblins can't fight them.
+
+111
+00:04:04,675 --> 00:04:07,525
+They're small, and they're scared, and they have nobody.
+
+112
+00:04:07,945 --> 00:04:09,220
+Until now.
+
+113
+00:04:09,940 --> 00:04:13,415
+You spend the next weeks turning that village into a fortress.
+
+114
+00:04:13,535 --> 00:04:16,235
+You use Thread to weave nets across the paths.
+
+115
+00:04:16,355 --> 00:04:20,680
+You use Echo to find water under the ground, and the goblins dig a well.
+
+116
+00:04:20,800 --> 00:04:25,525
+You use Glow to light the walls at night, so nobody gets surprised in the dark again.
+
+117
+00:04:25,945 --> 00:04:29,545
+And slowly, the goblins stop looking at you like a monster.
+
+118
+00:04:29,665 --> 00:04:31,915
+They start looking at you like a leader.
+
+119
+00:04:32,335 --> 00:04:33,685
+They give you a name.
+
+120
+00:04:33,805 --> 00:04:34,755
+Bloop.
+
+121
+00:04:34,875 --> 00:04:36,125
+You hate it.
+
+122
+00:04:36,245 --> 00:04:37,770
+It sticks anyway.
+
+123
+00:04:38,490 --> 00:04:40,040
+Then the snow comes.
+
+124
+00:04:40,160 --> 00:04:41,885
+And so do the raiders.
+
+125
+00:04:42,605 --> 00:04:43,980
+Twenty of them.
+
+126
+00:04:44,100 --> 00:04:45,125
+Swords.
+
+127
+00:04:45,245 --> 00:04:46,420
+Torches.
+
+128
+00:04:46,540 --> 00:04:47,765
+Horses.
+
+129
+00:04:47,885 --> 00:04:55,235
+Their leader is a huge man in a wolf-skin cloak, and he laughs when he sees the goblins lined up behind their little walls.
+
+130
+00:04:55,655 --> 00:04:57,130
+Then he sees you.
+
+131
+00:04:57,850 --> 00:04:59,475
+"A slime?" he says.
+
+132
+00:04:59,595 --> 00:05:01,020
+"That's your guard?
+
+133
+00:05:01,140 --> 00:05:02,390
+A slime?"
+
+134
+00:05:03,110 --> 00:05:04,710
+The whole band laughs.
+
+135
+00:05:05,430 --> 00:05:07,205
+That's mistake number one.
+
+136
+00:05:07,925 --> 00:05:10,575
+The horses hit your thread nets and tangle.
+
+137
+00:05:10,695 --> 00:05:18,195
+The torches go out in the wind, and the only light left is yours, glowing on the walls, so the goblins can see and the raiders can't.
+
+138
+00:05:18,315 --> 00:05:21,390
+You use Echo to hear every footstep in the dark.
+
+139
+00:05:21,510 --> 00:05:27,310
+And every time a raider gets close, he finds a slime as hard as a boulder standing in his way.
+
+140
+00:05:27,730 --> 00:05:29,530
+But the leader is different.
+
+141
+00:05:29,650 --> 00:05:30,925
+He's strong.
+
+142
+00:05:31,045 --> 00:05:32,270
+He's smart.
+
+143
+00:05:32,390 --> 00:05:34,790
+And he swings his axe straight down at you.
+
+144
+00:05:35,210 --> 00:05:36,460
+You harden.
+
+145
+00:05:36,580 --> 00:05:37,955
+The axe hits.
+
+146
+00:05:38,075 --> 00:05:39,700
+And this time, you crack.
+
+147
+00:05:40,420 --> 00:05:41,445
+Pain.
+
+148
+00:05:41,565 --> 00:05:42,915
+Real pain.
+
+149
+00:05:43,035 --> 00:05:45,160
+Pieces of you scatter on the snow.
+
+150
+00:05:45,280 --> 00:05:47,405
+You feel yourself getting smaller.
+
+151
+00:05:47,525 --> 00:05:48,600
+Weaker.
+
+152
+00:05:48,720 --> 00:05:50,945
+The leader raises his axe again.
+
+153
+00:05:51,365 --> 00:05:52,790
+And then you see it.
+
+154
+00:05:52,910 --> 00:05:54,310
+The axe blade.
+
+155
+00:05:54,430 --> 00:05:56,430
+Black steel, heavy and cold.
+
+156
+00:05:56,850 --> 00:05:59,175
+You do the only thing a slime can do.
+
+157
+00:05:59,895 --> 00:06:01,245
+You devour it.
+
+158
+00:06:01,965 --> 00:06:04,640
+The blade slides into your body and dissolves.
+
+159
+00:06:04,760 --> 00:06:07,885
+The leader stares at the empty handle in his hands.
+
+160
+00:06:08,305 --> 00:06:10,755
+Skill acquired: Iron Body.
+
+161
+00:06:11,475 --> 00:06:14,300
+Your body ripples, and turns dark and shining.
+
+162
+00:06:14,420 --> 00:06:15,920
+Not stone anymore.
+
+163
+00:06:16,040 --> 00:06:17,090
+Steel.
+
+164
+00:06:17,510 --> 00:06:19,385
+The raider leader steps back.
+
+165
+00:06:19,505 --> 00:06:21,630
+For the first time, he looks afraid.
+
+166
+00:06:21,750 --> 00:06:25,050
+Behind him, his men are tangled, blind, and freezing.
+
+167
+00:06:25,170 --> 00:06:27,795
+In front of him is a slime made of metal.
+
+168
+00:06:28,215 --> 00:06:29,440
+He runs.
+
+169
+00:06:29,560 --> 00:06:30,860
+They all run.
+
+170
+00:06:30,980 --> 00:06:34,305
+Into the snow, back up the mountain, and they never come back.
+
+171
+00:06:34,725 --> 00:06:36,375
+The village is silent.
+
+172
+00:06:36,495 --> 00:06:38,070
+Then Pip screams.
+
+173
+00:06:38,190 --> 00:06:43,015
+Then everyone screams, cheering, and a whole crowd of goblins piles on top of you.
+
+174
+00:06:43,135 --> 00:06:45,635
+Which, by the way, is very sticky for them.
+
+175
+00:06:46,055 --> 00:06:48,105
+That night, Grumbo makes a speech.
+
+176
+00:06:48,225 --> 00:06:49,925
+"We were small," he says.
+
+177
+00:06:50,045 --> 00:06:51,345
+"We were scared.
+
+178
+00:06:51,465 --> 00:06:57,090
+And then the smallest creature in the world came out of a cave and showed us that small doesn't mean weak."
+
+179
+00:06:57,510 --> 00:06:59,335
+You think about your old life.
+
+180
+00:06:59,455 --> 00:07:00,555
+The rain.
+
+181
+00:07:00,675 --> 00:07:02,000
+The crosswalk.
+
+182
+00:07:02,120 --> 00:07:04,770
+All the things you thought you'd never get to do.
+
+183
+00:07:05,190 --> 00:07:06,965
+And you realize something.
+
+184
+00:07:07,085 --> 00:07:10,235
+In that life, you were just one more person in the crowd.
+
+185
+00:07:10,355 --> 00:07:12,080
+In this one, you're a slime.
+
+186
+00:07:12,200 --> 00:07:14,600
+A wobbly, sticky, ridiculous slime.
+
+187
+00:07:15,020 --> 00:07:16,495
+But you have a village.
+
+188
+00:07:16,615 --> 00:07:18,065
+You have a family.
+
+189
+00:07:18,185 --> 00:07:19,435
+You have Pip.
+
+190
+00:07:20,155 --> 00:07:26,230
+And somewhere out there, there's a whole world full of things to eat, skills to learn, and people who need help.
+
+191
+00:07:26,650 --> 00:07:28,350
+You've only just started.
+
+192
+00:07:29,070 --> 00:07:31,695
+So, what would YOU do if you woke up as a slime?
+
+193
+00:07:31,815 --> 00:07:33,540
+Would you hide in the cave?
+
+194
+00:07:33,660 --> 00:07:36,135
+Or would you start eating your way to the top?
+
+195
+00:07:36,255 --> 00:07:37,930
+Tell me in the comments.
+
+196
+00:07:38,050 --> 00:07:42,975
+And if you want to see what Bloop does next, subscribe, because this story isn't over.
+

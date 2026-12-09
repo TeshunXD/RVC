@@ -61,9 +61,9 @@ for i, p in enumerate(paragraphs):
             subs.append((t, t + len(a) / SR, res.graphemes))
             audio.append(a)
             t += len(a) / SR
-            audio.append(silence(0.25))
-            t += 0.25
-    gap = 1.1 if len(p) < 60 else 0.6  # longer beat after short dramatic lines
+            audio.append(silence(0.12))
+            t += 0.12
+    gap = 0.6 if len(p) < 60 else 0.3  # longer beat after short dramatic lines
     audio.append(silence(gap))
     t += gap
     print(f"paragraph {i + 1}/{len(paragraphs)} done, {t:.0f}s", flush=True)
