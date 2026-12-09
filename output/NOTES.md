@@ -33,3 +33,9 @@ high-pass 90 Hz, -2.5 dB at 280 Hz (mud), +3 dB at 3.2 kHz (presence),
 +2 dB high shelf at 9 kHz (air), compressor 3.5:1 at -20 dB,
 then +1.5 dB louder in the mix (`scripts/mix.py`). Converted sections now sit
 1.3-1.6 dB further forward over the beat than the original song's lead.
+
+## Master (no limiter)
+The master has no limiter or loudness maximizer. The summed mix is turned down
+evenly so the highest true peak is -1.0 dBTP (-7.7 dB of gain), which keeps the
+full dynamics: about -13.9 LUFS, loudness range 15.4 LU (same as the original song).
+FLAC is 24-bit.
