@@ -2,7 +2,7 @@
 
 Everything below the knee is left untouched (no compression, no pumping);
 only short peaks above it are rounded off.
-usage: master.py in.wav out.wav target_lufs [knee_db_below_ceiling]
+usage: master.py in.wav out.wav target_lufs [knee_db_below_ceiling] [ceiling_dbfs]
 """
 import sys
 import numpy as np
@@ -13,7 +13,8 @@ from scipy.signal import resample_poly
 src, dst, target = sys.argv[1], sys.argv[2], float(sys.argv[3])
 knee_db = float(sys.argv[4]) if len(sys.argv) > 4 else 3.0
 x, sr = sf.read(src, always_2d=True)
-ceil = 10 ** (-1.0 / 20)          # -1 dBFS ceiling
+ceil_db = float(sys.argv[5]) if len(sys.argv) > 5 else -1.0
+ceil = 10 ** (ceil_db / 20)  # sample-peak ceiling (dBFS)
 t = ceil * 10 ** (-knee_db / 20)  # clipping starts this far below the ceiling
 meter = pyln.Meter(sr)
 
