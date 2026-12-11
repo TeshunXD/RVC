@@ -20,4 +20,4 @@ at 2:26.5 the singer is mid-word, so the switch waits for the gap at 2:27.1 (40 
 
 ## Edits
 - Carti section +1.5 dB louder.
-- Lead vocal muted 1:15.4-1:16.0 (20 ms fades); beat and backing untouched.
+- Lead vocal muted 1:15.8-1:16.4 (20 ms fades); beat and backing untouched.
