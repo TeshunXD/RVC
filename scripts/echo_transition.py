@@ -13,6 +13,9 @@ from scipy.signal import butter, sosfilt, fftconvolve
 
 A, Bp, OUT, CUT, BPM = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4]), float(sys.argv[5])
 B_AFTER = float(sys.argv[6]) if len(sys.argv) > 6 else 0.9
+FB = float(sys.argv[7]) if len(sys.argv) > 7 else 0.55
+REPEATS = int(sys.argv[8]) if len(sys.argv) > 8 else 7
+PLAY_TO_END = len(sys.argv) > 9 and sys.argv[9] == 'end'  # beat plays to song A's natural end
 sr = 44100
 r = lambda p: sf.read(p, always_2d=True)[0]
 voc, inst, back = r(f"{A}/lead_layout.wav"), r(f"{A}/inst_s.wav"), r(f"{A}/backing_layout.wav")
@@ -23,8 +26,11 @@ c = int(CUT * sr)
 # Beat + backing: full until CUT, then a quick 0.25 s fade with a short room tail so it doesn't just vanish.
 f = int(0.25 * sr)
 bed = inst + back
-bed_out = bed[:c + f].copy()
-bed_out[c:] *= np.cos(np.linspace(0, np.pi / 2, f))[:, None]
+if PLAY_TO_END:
+    bed_out = bed.copy(); c_beat = n
+else:
+    bed_out = bed[:c + f].copy()
+    bed_out[c:] *= np.cos(np.linspace(0, np.pi / 2, f))[:, None]; c_beat = c
 
 # Vocal: dry until CUT (+ its natural end), then echoes. Send ramps up over the last 1.5 s of the phrase,
 # so mostly the final words repeat.
@@ -34,27 +40,27 @@ send_start = c - int(1.5 * sr)
 send = np.zeros(n); send[send_start:c] = np.linspace(0, 1, c - send_start) ** 1.5
 send[c:c + int(0.4 * sr)] = 1  # catch the phrase tail
 src = voc * send[:, None]
-tail_len = int(8 * sr)
+tail_len = int((REPEATS * 2 * 60 / BPM + 8) * sr)
 echo = np.zeros((len(src) + tail_len, 2))
-fb, rep = 0.55, src.copy()
+fb, rep = FB, src.copy()
 lp = butter(2, 3800, 'low', fs=sr, output='sos')
-for k in range(1, 8):
+for k in range(1, REPEATS + 1):
     rep = sosfilt(lp, rep, axis=0) * fb   # each repeat darker and softer
     off = k * delay
     side = np.array([1.0, 0.6]) if k % 2 else np.array([0.6, 1.0])  # ping-pong
     echo[off:off + len(rep)] += rep * side
 # Reverb on the echoes.
-L = int(3.5 * sr)
+L = int(6.0 * sr)
 rng = np.random.default_rng(5)
-ir = rng.standard_normal((L, 2)) * np.exp(-np.arange(L) / sr * 1.9)[:, None]
+ir = rng.standard_normal((L, 2)) * np.exp(-np.arange(L) / sr * 1.1)[:, None]
 ir = sosfilt(butter(2, 5000, 'low', fs=sr, output='sos'), ir, axis=0); ir /= np.sqrt((ir ** 2).sum(0))
 wet = np.stack([fftconvolve(echo[:, i], ir[:, i])[:len(echo)] for i in range(2)], 1)
 fx = echo * 0.9 + wet * 0.5
 
-voc_dry = voc[:c + int(0.4 * sr)]
+voc_dry = voc if PLAY_TO_END else voc[:c + int(0.4 * sr)]
 
 # Song B: starts B_AFTER s after CUT; its quiet intro rises under the echoes.
-b_off = c + int(B_AFTER * sr)
+b_off = (c_beat if PLAY_TO_END else c) + int(B_AFTER * sr)
 total = max(b_off + len(b), len(fx))
 out = np.zeros((total, 2))
 out[:len(bed_out)] += bed_out
