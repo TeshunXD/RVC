@@ -1,8 +1,6 @@
 # What I Done x Breathe (feat. Pekoliaego)
-Both songs are F# major; Breathe's tempo (~96 BPM) is 2/3 of What I Done's (~144 BPM).
-
-Transition (`scripts/transition.py`, 6 s):
-- 2:11.5-2:17.5: What I Done low-pass sweep (18 kHz -> 250 Hz) into a 4 s dark reverb wash; band-passed noise riser swells over it.
-- 0.3 s breath (only the reverb tail).
-- 2:17.8: sub-boom impact (58 -> 32 Hz) + noise burst through the hall, exactly on Breathe's first downbeat. Breathe's quiet intro fades in underneath.
-Master: -11.0 LUFS, peak -0.9 dB. Length 4:28. Breathe here includes the 4 s 8D outro.
+Vocal echo-out transition (`scripts/echo_transition.py`), only the songs' own sounds:
+- 2:06.8-2:10.8: What I Done's last vocal line; its final words are sent to tempo-synced half-note echoes (~0.84 s at 143.6 BPM), ping-pong, each repeat darker, into reverb.
+- 2:10.8: beat and backing drop out (0.25 s fade).
+- 2:11.7: Breathe's quiet intro rises under the echoes; 2:14.3: Breathe's beat drops, echoes duck away.
+Both songs F# major. Master -11.0 LUFS. Length 4:24.
