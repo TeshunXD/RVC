@@ -17,3 +17,7 @@ at 2:26.5 the singer is mid-word, so the switch waits for the gap at 2:27.1 (40 
    Both sections sit 1.5 dB further forward over the beat than the original song's vocal.
 4. Master (`scripts/master.py`): peak-only soft clipper, no limiter. -8.6 LUFS (same as the
    original song), loudness range 2.3 LU (original 2.1), true peak -0.5 dB. FLAC 24-bit.
+
+## Edits
+- Carti section +1.5 dB louder.
+- Lead vocal muted 1:15.4-1:16.0 (20 ms fades); beat and backing untouched.
