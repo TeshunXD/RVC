@@ -16,9 +16,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
+import android.view.Display;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -53,6 +55,7 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
         w.setStatusBarColor(Color.BLACK);
         w.setNavigationBarColor(Color.BLACK);
         w.getDecorView().setBackgroundColor(Color.BLACK);
+        preferFastestRefreshRate(w);
 
         int port = NocturneApp.ensureServer(getApplication());
         if (port < 0) {
@@ -258,6 +261,28 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
         }
     }
 
+    /**
+     * Ask for the screen's fastest refresh rate (120 Hz on phones that have it) at the current
+     * resolution. Many phones keep apps at 60 Hz unless they ask, which makes scrolling and
+     * animations look stepped.
+     */
+    @SuppressWarnings("deprecation")
+    private void preferFastestRefreshRate(Window w) {
+        if (Build.VERSION.SDK_INT < 23) return;
+        Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        if (d == null) return;
+        Display.Mode cur = d.getMode(), best = cur;
+        for (Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                    && m.getRefreshRate() > best.getRefreshRate() + 0.5f) best = m;
+        }
+        WindowManager.LayoutParams lp = w.getAttributes();
+        lp.preferredDisplayModeId = best.getModeId();
+        lp.preferredRefreshRate = best.getRefreshRate();
+        w.setAttributes(lp);
+        Log.i(TAG, "display mode " + best.getRefreshRate() + " Hz");
+    }
+
     /** What the page calls: window.NocturneAndroid.* */
     final class Bridge {
         @JavascriptInterface
@@ -268,6 +293,7 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
                 st.title = o.optString("title");
                 st.artist = o.optString("artist");
                 st.album = o.optString("album");
+                st.albumArtist = o.optString("albumArtist");
                 st.playing = o.optBoolean("playing");
                 st.positionMs = (long) (o.optDouble("position", 0) * 1000);
                 st.durationMs = (long) (o.optDouble("duration", 0) * 1000);
@@ -287,7 +313,11 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
                 int comma = dataUrl.indexOf(',');
                 byte[] b = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
                 Bitmap bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
-                main.post(() -> PlaybackService.artwork = bmp);
+                if (bmp == null) return;
+                main.post(() -> {
+                    PlaybackService.artwork = bmp;
+                    PlaybackService.refresh(MainActivity.this);
+                });
             } catch (Exception e) {
                 Log.w(TAG, "bad artwork", e);
             }

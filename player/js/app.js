@@ -646,6 +646,11 @@ function renderView(resetScroll = true) {
   else if (r.name === "glass") html = viewGlass();
   else html = viewHome();
   v.innerHTML = html;
+  // a new page eases in (opacity + transform only, so it runs on the GPU at the screen's refresh rate)
+  if (resetScroll && location.hash !== ui.lastRouteKey && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    v.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 340, easing: "cubic-bezier(.2,.8,.2,1)" });
+  }
+  ui.lastRouteKey = location.hash;
   const ml = $(".m-library", v);
   if (ml) renderLibraryInto(ml, true);
   sc.scrollTop = resetScroll ? 0 : prevScroll;
@@ -971,16 +976,22 @@ function sliderHTML(cls = "") {
 }
 
 /** Pointer-driven slider. get() → 0..1, onInput(v) while dragging, onCommit(v) at the end. */
+/** Set text only when it actually changes: rewriting the same "1:23" ten times a second still costs a layout + repaint. */
+function setText(el, s) { if (el && el.textContent !== s) el.textContent = s; }
+
 function bindSlider(el, { get, onInput, onCommit, label, step = 0.05 }) {
   const fill = $(".fill", el), knob = $(".knob", el), tip = $(".hover-t", el);
-  let dragging = false, dragV = 0;
+  let dragging = false, dragV = 0, width = el.clientWidth, lastV = 0;
+  // width is remembered, not read on every paint (reading it right after other changes forces a layout)
+  new ResizeObserver(() => { width = el.clientWidth; paint(lastV); }).observe(el);
   const pos = (e) => {
     const r = el.getBoundingClientRect();
     return clamp((e.clientX - r.left) / r.width, 0, 1);
   };
   const paint = (v) => {
-    fill.style.width = v * 100 + "%";
-    knob.style.left = v * 100 + "%";
+    lastV = v;
+    fill.style.transform = `scaleX(${v})`;
+    knob.style.transform = `translate(calc(${v * width}px - 50%), -50%)`;
   };
   el.addEventListener("pointerdown", (e) => {
     dragging = true;
@@ -1099,11 +1110,11 @@ function refreshTime() {
   const bar = $("#bar");
   if (!sliders.seek.dragging) {
     sliders.seek.paint(d ? t / d : 0);
-    $(".t.cur", bar).textContent = fmt(t);
+    setText($(".t.cur", bar), fmt(t));
   }
-  $(".t.tot", bar).textContent = ui.showRemaining ? "-" + fmt(d - t) : fmt(d);
+  setText($(".t.tot", bar), ui.showRemaining ? "-" + fmt(d - t) : fmt(d));
   const el = engine.deck.el;
-  if (el.buffered.length && d) $(".slider.seek .buf", bar).style.width = (el.buffered.end(el.buffered.length - 1) / d) * 100 + "%";
+  if (el.buffered.length && d) $(".slider.seek .buf", bar).style.transform = `scaleX(${Math.min(1, el.buffered.end(el.buffered.length - 1) / d)})`;
   if (ui.fullOpen) refreshFullTime();
 }
 
@@ -1199,7 +1210,10 @@ function openFull(mode) {
   else if (mode) ui.fullMode = mode;
   ui.fullOpen = true;
   const el = $("#full");
+  clearTimeout(ui.fullCloseT);
+  el.classList.remove("closing");
   el.classList.add("open");
+  document.body.classList.add("full-open"); // pauses animations hidden behind the full player
   el.setAttribute("aria-hidden", "false");
   renderFull();
   refreshControls();
@@ -1207,13 +1221,72 @@ function openFull(mode) {
 }
 function closeFull() {
   ui.fullOpen = false;
+  setFsHideUI(false);
   const el = $("#full");
-  el.classList.remove("open");
+  // slide away instead of vanishing
+  el.classList.add("closing");
+  clearTimeout(ui.fullCloseT);
+  ui.fullCloseT = setTimeout(() => el.classList.remove("open", "closing"), 300);
+  document.body.classList.remove("full-open");
   el.setAttribute("aria-hidden", "true");
   refreshControls();
 }
 
+// The moving background behind the full player. Each soft blob is blurred once into a small
+// image here, then only moved/rotated by the GPU. Blurring the live layer every frame (the old
+// way) re-ran a 90px blur over the whole screen up to 120 times a second.
+const blobCache = new Map(), blobDone = new Map();
+function ambientBlob(url) {
+  if (blobCache.has(url)) return blobCache.get(url);
+  const job = new Promise((res) => {
+    const im = new Image();
+    im.crossOrigin = "anonymous";
+    im.onload = () => {
+      try {
+        const N = 160, src = document.createElement("canvas"), out = document.createElement("canvas");
+        src.width = src.height = out.width = out.height = N;
+        const g = src.getContext("2d");
+        g.beginPath(); g.arc(N / 2, N / 2, N * 0.3, 0, Math.PI * 2); g.clip();
+        g.drawImage(im, N * 0.2, N * 0.2, N * 0.6, N * 0.6);
+        const o = out.getContext("2d");
+        o.filter = `blur(${N * 0.085}px) saturate(1.6) brightness(.8)`;
+        o.drawImage(src, 0, 0);
+        const d = out.toDataURL("image/png");
+        blobDone.set(url, d);
+        res(d);
+      } catch { res(null); }
+    };
+    im.onerror = () => res(null);
+    im.src = url;
+  });
+  blobCache.set(url, job);
+  if (blobCache.size > 24) blobCache.delete(blobCache.keys().next().value);
+  return job;
+}
+function applyAmbient(el, url) {
+  const bg = $(".fs-bg", el);
+  if (!bg) return;
+  const done = blobDone.get(url);
+  if (done) { // already made: no fade, so switching tabs doesn't flash
+    $$("div", bg).forEach((d) => (d.style.backgroundImage = `url(${done})`));
+    bg.classList.add("ready", "instant");
+    return;
+  }
+  ambientBlob(url).then((blob) => {
+    if (!bg.isConnected) return;
+    if (!blob) { bg.classList.add("raw", "ready"); return; } // couldn't read the image: old look, static
+    $$("div", bg).forEach((d) => (d.style.backgroundImage = `url(${blob})`));
+    requestAnimationFrame(() => bg.classList.add("ready"));
+  });
+}
+
 function renderFull() {
+  renderFullView();
+  const t = curTrack();
+  if (t && ui.fullOpen) applyAmbient($("#full"), trackArt(t).url);
+}
+
+function renderFullView() {
   const t = curTrack();
   const el = $("#full");
   if (!t) return closeFull();
@@ -1379,9 +1452,9 @@ function refreshFullTime(force = false) {
   const d = engine.duration, t = engine.currentTime;
   const a = $(".fs-times .a", el), b = $(".fs-times .b", el);
   if (!a) return;
-  a.textContent = fmt(ui.waveDrag ?? t);
-  b.textContent = "-" + fmt(d - (ui.waveDrag ?? t));
-  drawWave(force);
+  drawWave(force); // reads its canvas size first, before the text below dirties layout
+  setText(a, fmt(ui.waveDrag ?? t));
+  setText(b, "-" + fmt(d - (ui.waveDrag ?? t)));
   if (sliders.fsseek && ui.waveDrag == null && $(".slider.fsseek", el)) sliders.fsseek.paint(d ? t / d : 0);
   // lyrics
   const ly = ui.lyricsParsed;
@@ -1417,6 +1490,7 @@ function bindWave(wave) {
   wave.addEventListener("pointerdown", (e) => { wave.setPointerCapture(e.pointerId); ui.waveDragging = true; ui.waveDrag = pos(e) * engine.duration; drawWave(true); });
   wave.addEventListener("pointerup", (e) => { if (!ui.waveDragging) return; ui.waveDragging = false; engine.seek(pos(e) * engine.duration); ui.waveDrag = null; });
   ui.waveCanvas = canvas;
+  ui.waveKey = null;
 }
 
 function drawWave() {
@@ -1425,18 +1499,25 @@ function drawWave() {
   if (!c || !t || !c.isConnected) return;
   const dpr = devicePixelRatio || 1;
   const w = c.clientWidth, h = c.clientHeight;
-  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; ui.waveKey = null; }
   const ctx = c.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const raw = t.peaks || Array(120).fill(0.5);
-  // stretch the contrast: loud masters have nearly flat RMS
-  const sorted = raw.filter((p) => p > 0.02).sort((a, b) => a - b);
-  const lo = sorted[Math.floor(sorted.length * 0.05)] ?? 0, hi = sorted[sorted.length - 1] ?? 1;
-  const peaks = raw.map((p) => (p <= 0.02 ? 0 : 0.18 + 0.82 * clamp((p - lo) / (hi - lo || 1), 0, 1) ** 1.4));
+  if (ui.wavePeaksFor !== t.id) {
+    const raw = t.peaks || Array(120).fill(0.5);
+    // stretch the contrast: loud masters have nearly flat RMS
+    const sorted = raw.filter((p) => p > 0.02).sort((a, b) => a - b);
+    const lo = sorted[Math.floor(sorted.length * 0.05)] ?? 0, hi = sorted[sorted.length - 1] ?? 1;
+    ui.wavePeaks = raw.map((p) => (p <= 0.02 ? 0 : 0.18 + 0.82 * clamp((p - lo) / (hi - lo || 1), 0, 1) ** 1.4));
+    ui.wavePeaksFor = t.id;
+  }
+  const peaks = ui.wavePeaks;
   const n = Math.min(peaks.length, Math.floor(w / 3.2));
   const bw = w / n;
   const prog = (ui.waveDrag ?? engine.currentTime) / (engine.duration || 1);
+  const key = `${t.id}|${w}|${Math.floor(prog * n)}|${ui.waveHover == null ? -1 : Math.floor(ui.waveHover * n)}`;
+  if (key === ui.waveKey) return;
+  ui.waveKey = key;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
   for (let i = 0; i < n; i++) {
     const p = peaks[Math.floor((i / n) * peaks.length)];
     const v = Math.max(0.06, p);
@@ -1456,10 +1537,9 @@ function startViz() {
   vizRunning = true;
   const data = new Uint8Array(1024);
   const loop = () => {
-    if (!ui.fullOpen) { vizRunning = false; return; }
-    requestAnimationFrame(loop);
     const c = $("#full .viz");
-    if (!c || !S.settings.visualizer) return;
+    if (!ui.fullOpen || !c || !S.settings.visualizer || c.style.display === "none" || engine.paused || document.hidden || ui.fsHideUI) { vizRunning = false; return; }
+    requestAnimationFrame(loop);
     const f = engine.frequencies(data);
     const dpr = devicePixelRatio || 1;
     const w = c.clientWidth, h = c.clientHeight;
@@ -1550,6 +1630,7 @@ function trackMenu(ids, x, y, { ctx } = {}) {
     { label: "Play next", icon: "next", run: () => playNext(ids) },
     "-",
     ...(ids.length === 1 ? [
+      { label: "Start station", icon: "radio", run: () => { playContext("radio:track:" + t.id); toast("Starting a station from this song"); } },
       { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(t.artist)}`) },
       { label: "Go to album", icon: "note", run: () => go(`#/album/${enc(t.album)}`) },
       { label: "View credits", icon: "list", run: () => showCredits(t) },
@@ -1934,6 +2015,7 @@ function playRow(row) {
 }
 
 document.addEventListener("click", (e) => {
+  if (ui.fsHideUI && e.target.closest("#full")) { e.preventDefault(); e.stopPropagation(); setFsHideUI(false); return; }
   if (!e.target.closest("#menu")) closeMenu();
   const a = e.target.closest("[data-act]");
   const act = a?.dataset.act;
@@ -1972,6 +2054,7 @@ document.addEventListener("click", (e) => {
       case "close-full": closeFull(); return;
       case "fs-mode": ui.fullMode = ui.fullMode === a.dataset.v ? "none" : a.dataset.v; renderFull(); refreshControls(); return;
       case "fs-viz": S.settings.visualizer = !S.settings.visualizer; save(); renderFull(); return;
+      case "fs-hide-ui": setFsHideUI(!ui.fsHideUI); return;
       case "fs-native": document.fullscreenElement ? document.exitFullscreen() : $("#full").requestFullscreen?.(); setTimeout(renderFull, 200); return;
       case "edit-lyrics": editLyrics(a.dataset.tid); return;
       case "ly-fix": ui.lyFix = a.dataset.tid; renderFullSide(); return;
@@ -2262,7 +2345,7 @@ engine.addEventListener("trackchange", () => {
   if (ui.fullOpen) renderFull();
   renderSidebar();
 });
-engine.addEventListener("play", () => { refreshControls(); syncPlaying(); renderSidebar(); setMediaState(); });
+engine.addEventListener("play", () => { refreshControls(); syncPlaying(); renderSidebar(); setMediaState(); if (ui.fullOpen) startViz(); });
 engine.addEventListener("pause", () => { refreshControls(); syncPlaying(); renderSidebar(); setMediaState(); saveSession(); });
 engine.addEventListener("ended", () => {
   if (ui.sleepEndOfTrack) { ui.sleepEndOfTrack = false; toast("Sleep timer: goodnight"); return; }
@@ -2283,8 +2366,14 @@ engine.addEventListener("error", (e) => {
   } else toast("Couldn't play this song");
 });
 let lastSessionSave = 0;
-engine.addEventListener("time", () => {
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
   refreshTime();
+  if (ui.fullOpen) startViz();
+});
+engine.addEventListener("time", () => {
+  // screen off / app in the background: skip the drawing, keep the bookkeeping
+  if (!document.hidden) refreshTime();
   const now = Date.now();
   if (!ui.countedPlay && engine.currentTime > Math.min(30, engine.duration * 0.5) && Q.current) {
     ui.countedPlay = true;
@@ -2303,8 +2392,8 @@ function updateMediaSession() {
   const t = curTrack();
   if (!("mediaSession" in navigator) || !t) return;
   navigator.mediaSession.metadata = new MediaMetadata({
-    title: t.title, artist: artistsOf(t).join(", "), album: t.album,
-    artwork: [{ src: trackArt(t).url, sizes: "480x480", type: "image/jpeg" }],
+    title: t.title, artist: t.artist, album: t.album,
+    artwork: [{ src: new URL(trackArt(t).url, location.href).href, sizes: "512x512" }],
   });
 }
 function setMediaState() {
@@ -2337,24 +2426,32 @@ function androidPush(newTrack = false) {
   if (!android) return;
   const t = curTrack();
   try {
-    if (t && (newTrack || androidArt === null)) sendArtwork(trackArt(t).url);
+    if (t && (newTrack || androidArt === null)) sendArtwork(trackArt(t).url, cover("album:" + t.album, { title: t.single ? t.name : t.album, subtitle: t.artist }).url);
     android.update(JSON.stringify(t ? {
-      title: t.title, artist: artistsOf(t).join(", "), album: t.album, playing: !engine.paused,
+      title: t.title, artist: t.artist, albumArtist: t.artist, album: t.album, playing: !engine.paused,
       position: engine.currentTime, duration: engine.duration, speed: engine.speed,
     } : { title: "" }));
   } catch { /* bridge gone */ }
 }
-function sendArtwork(url) {
+function sendArtwork(url, fallback = null) {
   if (url === androidArt) return;
   androidArt = url;
-  if (url.startsWith("data:")) return android.setArtwork(url);
+  if (url.startsWith("data:image/jpeg") || url.startsWith("data:image/png")) return android.setArtwork(url);
   const im = new Image();
+  // covers can come from another site (GitHub in the streaming app): ask for CORS so the
+  // canvas stays readable, otherwise toDataURL throws and the notification gets no art
+  im.crossOrigin = "anonymous";
+  const giveUp = () => { if (fallback) { androidArt = null; sendArtwork(fallback); } };
   im.onload = () => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 480;
-    c.getContext("2d").drawImage(im, 0, 0, 480, 480);
-    android.setArtwork(c.toDataURL("image/jpeg", 0.85));
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 512;
+      const side = Math.min(im.naturalWidth, im.naturalHeight);
+      c.getContext("2d").drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 2, side, side, 0, 0, 512, 512);
+      android.setArtwork(c.toDataURL("image/jpeg", 0.88));
+    } catch { giveUp(); }
   };
+  im.onerror = giveUp;
   im.src = url;
 }
 /** Songs already on the phone, from Android's media library (nothing is copied). */
@@ -2780,6 +2877,11 @@ function mobileArtist(name, c) {
 }
 
 /* ------------------------------------------------------------------ phone full-screen player */
+/** "Hide controls": only the cover, full screen. Tap anywhere to bring the controls back. */
+function setFsHideUI(on) {
+  ui.fsHideUI = !!on;
+  $("#full").classList.toggle("fs-hide-ui", ui.fsHideUI);
+}
 const FS_TABS = [["none", "disc", "Artwork"], ["lyrics", "lyrics", "Lyrics"], ["queue", "queue", "Up next"], ["fx", "sliders", "Effects"], ["info", "info", "Info"]];
 const FX_PRESETS = [
   { name: "Original", speed: 1, pitch: 0, reverb: 0 },
@@ -2800,26 +2902,25 @@ function renderFullMobile() {
     <div class="fs-bg"><div style="background-image:url(${art.url})"></div><div style="background-image:url(${art.url})"></div><div style="background-image:url(${art.url})"></div></div>
     <div class="fs-shade"></div>
     <div class="mfs mode-${mode}" style="--art:url(${art.url})">
-      <div class="mfs-art"><img src="${art.url}" alt=""></div>
-      <canvas class="viz" ${S.settings.visualizer && mode === "none" ? "" : 'style="display:none"'}></canvas>
+      <div class="mfs-art" data-act="fs-hide-ui"><img src="${art.url}" alt=""></div>
+      <div class="mfs-cover"><img src="${art.url}" alt=""></div>
       <div class="mfs-top">
         <button class="gbtn glass" data-act="close-full" aria-label="Close">${icon("chevDown")}</button>
         <div class="mfs-title">${esc(title)}</div>
         <button class="gbtn glass" data-act="track-menu" data-tid="${t.id}" aria-label="More">${icon("more")}</button>
       </div>
       <div class="mfs-panel fs-right"></div>
-      ${mode === "none" ? `<button class="mfs-pill glass ${S.settings.visualizer ? "on" : ""}" data-act="fs-viz">${icon("wave")}<span>${S.settings.visualizer ? "Hide visualizer" : "Show visualizer"}</span></button>` : ""}
-      <div class="mfs-card glass">
-        <div class="tt" data-act="fs-goto-album"><div class="name">${esc(t.title)}</div><div class="by">${esc(artistsOf(t).join(", "))}</div></div>
-        <button class="gbtn glass sm" data-act="start-radio" data-tid="${t.id}" aria-label="Start station">${icon("radio")}</button>
-        <button class="gbtn glass sm ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" aria-label="Like">${icon(liked ? "heartFill" : "heart")}</button>
+      <div class="mfs-card">
+        <div class="tt" data-act="fs-goto-album"><div class="name">${esc(t.name)}</div><div class="by">${esc(artistsOf(t).join(", "))}</div></div>
+        ${mode === "none" ? `<button class="mfs-icon" data-act="fs-hide-ui" aria-label="Hide controls" title="Hide controls">${icon("expand")}</button>` : ""}
+        <button class="mfs-icon ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" aria-label="Like">${icon(liked ? "heartFill" : "heart")}</button>
       </div>
       <div class="mfs-scrub">${sliderHTML("fsseek")}<div class="fs-times"><span class="a">0:00</span><span class="mid">${engine.isLossless(t) ? `${icon("lossless")} Lossless` : ""}</span><span class="b">0:00</span></div></div>
       <div class="mfs-ctl fs-ctl">
         <button class="plain" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button>
-        <button class="gbtn glass mid" data-act="prev" aria-label="Previous">${icon("prev")}</button>
-        <button class="gbtn glass big" data-act="toggle" aria-label="Play">${icon("play")}</button>
-        <button class="gbtn glass mid" data-act="next" aria-label="Next">${icon("next")}</button>
+        <button class="mfs-skip" data-act="prev" aria-label="Previous">${icon("prev")}</button>
+        <button class="mfs-play" data-act="toggle" aria-label="Play">${icon("play")}</button>
+        <button class="mfs-skip" data-act="next" aria-label="Next">${icon("next")}</button>
         <button class="plain" data-act="repeat" aria-label="Repeat">${icon("repeat")}</button>
       </div>
       <div class="mfs-tabs glass">${FS_TABS.map(([v, ic, l]) => `<button class="${mode === v ? "on" : ""}" data-act="fs-mode" data-v="${v}" aria-label="${l}">${icon(ic)}</button>`).join("")}</div>

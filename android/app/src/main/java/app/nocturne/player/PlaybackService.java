@@ -34,7 +34,7 @@ public class PlaybackService extends Service {
     }
 
     public static final class State {
-        String title = "", artist = "", album = "";
+        String title = "", artist = "", album = "", albumArtist = "";
         boolean playing;
         long positionMs, durationMs;
         float speed = 1;
@@ -47,6 +47,11 @@ public class PlaybackService extends Service {
     private MediaSession session;
     private PowerManager.WakeLock wake;
     private boolean foreground;
+
+    /** Called on the main thread when new cover art arrives: redraw with what we already have. */
+    static void refresh(Context ctx) {
+        if (latest.title != null && !latest.title.isEmpty()) push(ctx, latest);
+    }
 
     /** Called on the main thread with the page's latest state. */
     static void push(Context ctx, State st) {
@@ -116,8 +121,15 @@ public class PlaybackService extends Service {
                 .putString(MediaMetadata.METADATA_KEY_TITLE, st.title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, st.artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, st.album)
+                .putString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST, st.albumArtist.isEmpty() ? st.artist : st.albumArtist)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, st.title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, st.artist)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, st.durationMs);
-        if (art != null) md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+        if (art != null) {
+            md.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+            md.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
+            md.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art);
+        }
         session.setMetadata(md.build());
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE

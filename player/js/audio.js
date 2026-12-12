@@ -54,16 +54,21 @@ export class Engine extends EventTarget {
     this.offline = new Map(); // remote URL → local blob URL for downloaded songs
     for (const d of this.decks) {
       d.el.addEventListener("ended", () => d === this.deck && !this.crossfading && this._emit("ended"));
-      d.el.addEventListener("play", () => d === this.deck && this._emit("play"));
+      d.el.addEventListener("play", () => { if (d === this.deck) { this._startTick(); this._emit("play"); } });
       d.el.addEventListener("pause", () => d === this.deck && !this.crossfading && this._emit("pause"));
       d.el.addEventListener("loadedmetadata", () => d === this.deck && this._emit("time"));
       d.el.addEventListener("waiting", () => d === this.deck && this._emit("buffering", true));
       d.el.addEventListener("playing", () => d === this.deck && this._emit("buffering", false));
       d.el.addEventListener("error", () => d === this.deck && this._emit("error", d.el.error));
     }
-    this._loop = this._loop.bind(this);
-    requestAnimationFrame(this._loop);
+    this._tick = this._tick.bind(this);
+    this._timer = null;
   }
+
+  // Progress only needs ~10 updates a second (the UI eases between them on the GPU), and
+  // nothing at all while paused, so the page can sleep instead of waking every frame.
+  _startTick() { if (!this._timer) this._timer = setInterval(this._tick, 100); }
+  _stopTick() { clearInterval(this._timer); this._timer = null; }
 
   get deck() { return this.decks[this.cur]; }
   get other() { return this.decks[1 - this.cur]; }
@@ -309,9 +314,8 @@ export class Engine extends EventTarget {
     this.crossfading = false;
   }
 
-  _loop() {
-    requestAnimationFrame(this._loop);
-    if (!this.deck.track || this.deck.el.paused) return;
+  _tick() {
+    if (!this.deck.track || this.deck.el.paused) { if (!this.crossfading) this._stopTick(); return; }
     this._emit("time");
     const left = (this.duration - this.currentTime) / this.speed;
     if (this.crossfadeSeconds > 0 && !this.crossfading && !this._nearEndFired && this.duration > 0 &&
