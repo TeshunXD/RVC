@@ -46,6 +46,7 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
     private final Handler main = new Handler(Looper.getMainLooper());
     private boolean askedNotifications;
     private String origin;
+    private NativeAudio.Sink audioSink;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -70,6 +71,10 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        // debug builds only: lets Chrome's inspector (and tests) look inside the page
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -138,6 +143,10 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
             }
         });
         PlaybackService.commands = this;
+        audioSink = json -> main.post(() -> {
+            if (web != null) web.evaluateJavascript("window.nocturneAudio && window.nocturneAudio(" + json + ")", null);
+        });
+        NativeAudio.get(this).setSink(audioSink);
         if (state != null) web.restoreState(state);
         else web.loadUrl(origin + "/player/");
     }
@@ -182,7 +191,11 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
     @Override
     protected void onDestroy() {
         if (PlaybackService.commands == this) PlaybackService.commands = null;
-        if (isFinishing()) stopService(new Intent(this, PlaybackService.class));
+        if (audioSink != null) NativeAudio.get(this).clearSink(audioSink);
+        if (isFinishing()) {
+            if (NativeAudio.inUse()) NativeAudio.get(this).pause();
+            stopService(new Intent(this, PlaybackService.class));
+        }
         if (web != null) {
             web.destroy();
             web = null;
@@ -344,6 +357,41 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
             });
         }
 
+        /** What the native player can do, and where saved songs are served from. */
+        @JavascriptInterface
+        public String audioCaps() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("flac", NativeAudio.flacSupported());
+                o.put("store", "/store/" + NocturneApp.TOKEN + "/");
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** A command for the native player (see NativeAudio.command). */
+        @JavascriptInterface
+        public void audio(String json) {
+            main.post(() -> NativeAudio.get(MainActivity.this).command(json));
+        }
+
+        /** What the native player is doing right now, so a reloaded page can pick up from it. */
+        @JavascriptInterface
+        public String audioState() {
+            return NativeAudio.get(MainActivity.this).state();
+        }
+
+        @JavascriptInterface
+        public boolean storeHas(String key) {
+            return NocturneApp.validKey(key) && new java.io.File(NocturneApp.storeDir(MainActivity.this), key).isFile();
+        }
+
+        @JavascriptInterface
+        public void storeRemove(String key) {
+            if (NocturneApp.validKey(key)) new java.io.File(NocturneApp.storeDir(MainActivity.this), key).delete();
+        }
+
         @JavascriptInterface
         public void exit() {
             main.post(() -> moveTaskToBack(true));
@@ -351,7 +399,7 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
 
         @JavascriptInterface
         public String version() {
-            return "1.0";
+            return "1.1";
         }
     }
 }

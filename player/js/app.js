@@ -1,6 +1,7 @@
 import { icon } from "./icons.js";
 import { cover, mosaic, averageColor } from "./covers.js";
 import { Engine, EQ_BANDS, EQ_PRESETS } from "./audio.js";
+import { NativeEngine } from "./native-audio.js";
 import * as store from "./store.js";
 import { readTags } from "./id3.js";
 
@@ -57,7 +58,9 @@ const EQBARS = '<span class="eqbars"><i></i><i></i><i></i><i></i></span>';
 /* ------------------------------------------------------------------ state */
 const S = store.load();
 const save = () => store.save(S);
-const engine = new Engine();
+// In the Android app the phone's own media player plays the music (less battery, keeps going
+// with the screen off); in a browser it's Web Audio.
+const engine = window.NocturneAndroid?.audioCaps ? new NativeEngine(window.NocturneAndroid) : new Engine();
 let tracks = [];
 const byId = new Map();
 const mosaics = new Map();
@@ -373,7 +376,15 @@ function restoreSession() {
   Q.order = (s.order || []).filter((i) => i < Q.ids.length);
   if (Q.order.length !== Q.ids.length) Q.order = Q.ids.map((_, i) => i);
   Q.pos = clamp(s.pos ?? 0, 0, Math.max(0, Q.order.length - 1));
-  engine.load(byId.get(s.current), { autoplay: false, startAt: s.time || 0 });
+  // the phone kept playing while the page was gone and may have moved on to a later song
+  const live = engine.liveId;
+  if (live && live !== Q.current && byId.has(live)) {
+    Q.current = live;
+    const at = Q.order.findIndex((i) => Q.ids[i] === live);
+    if (at >= 0) Q.pos = at;
+    else if (Q.userQueue[0] === live) Q.userQueue.shift();
+  }
+  engine.load(byId.get(Q.current), { autoplay: false, startAt: s.time || 0 });
 }
 
 /* ------------------------------------------------------------------ actions */
@@ -1113,8 +1124,8 @@ function refreshTime() {
     setText($(".t.cur", bar), fmt(t));
   }
   setText($(".t.tot", bar), ui.showRemaining ? "-" + fmt(d - t) : fmt(d));
-  const el = engine.deck.el;
-  if (el.buffered.length && d) $(".slider.seek .buf", bar).style.transform = `scaleX(${Math.min(1, el.buffered.end(el.buffered.length - 1) / d)})`;
+  const buf = engine.bufferedEnd();
+  if (buf && d) $(".slider.seek .buf", bar).style.transform = `scaleX(${Math.min(1, buf / d)})`;
   if (ui.fullOpen) refreshFullTime();
 }
 
@@ -2336,7 +2347,44 @@ window.addEventListener("resize", () => {
 });
 
 /* ------------------------------------------------------------------ engine events */
+/** Native playback: tell the phone what comes next, so it can go on by itself (gapless or crossfade). */
+function syncUpcoming() {
+  if (!engine.native) return;
+  let t = null;
+  if (!ui.sleepEndOfTrack && Q.current) {
+    if (Q.repeat === "one") t = curTrack();
+    else { const n = peekNext(); t = n ? byId.get(n.id) || null : null; }
+  }
+  engine.setUpcoming(t);
+}
+// the phone moved on to the next song by itself: catch the queue up without reloading anything
+engine.addEventListener("advance", (e) => {
+  const id = e.detail?.id;
+  if (!id) return;
+  ui.countedPlay = false;
+  if (Q.repeat !== "one" || id !== Q.current) {
+    const n = peekNext();
+    if (n && n.id === id) {
+      if (n.user) Q.userQueue.shift();
+      else {
+        if (n.wrap && Q.shuffle) {
+          const i = Q.order[n.pos];
+          Q.order = [i, ...shuffled(Q.order.filter((x) => x !== i))];
+        }
+        Q.pos = n.pos;
+      }
+      Q.fromUser = !!n.user;
+    } else {
+      const at = Q.order.findIndex((i) => Q.ids[i] === id);
+      if (at >= 0) { Q.pos = at; Q.fromUser = false; }
+    }
+    Q.current = id;
+  }
+  saveSession();
+  renderRight();
+});
 engine.addEventListener("trackchange", () => {
+  syncUpcoming();
   setBackdrop();
   refreshBarTrack();
   renderRight();
@@ -2374,6 +2422,7 @@ document.addEventListener("visibilitychange", () => {
 engine.addEventListener("time", () => {
   // screen off / app in the background: skip the drawing, keep the bookkeeping
   if (!document.hidden) refreshTime();
+  syncUpcoming();
   const now = Date.now();
   if (!ui.countedPlay && engine.currentTime > Math.min(30, engine.duration * 0.5) && Q.current) {
     ui.countedPlay = true;
@@ -2427,6 +2476,8 @@ function androidPush(newTrack = false) {
   const t = curTrack();
   try {
     if (t && (newTrack || androidArt === null)) sendArtwork(trackArt(t).url, cover("album:" + t.album, { title: t.single ? t.name : t.album, subtitle: t.artist }).url);
+    // with native playback the phone already knows what's playing and keeps the notification right
+    if (engine.native) return;
     android.update(JSON.stringify(t ? {
       title: t.title, artist: t.artist, albumArtist: t.artist, album: t.album, playing: !engine.paused,
       position: engine.currentTime, duration: engine.duration, speed: engine.speed,
@@ -2754,6 +2805,7 @@ const isDownloaded = (id) => S.downloads.includes(id);
 let downloading = false;
 
 async function hydrateDownloads() {
+  if (engine.native) return hydrateNativeDownloads();
   if (!("caches" in window) || !S.downloads.length) return;
   try {
     const cache = await caches.open(AUDIO_CACHE);
@@ -2768,13 +2820,32 @@ async function hydrateDownloads() {
   } catch { /* storage unavailable */ }
 }
 
+/** Native playback reads downloads from the app's own store; move any older browser-cache copies there. */
+async function hydrateNativeDownloads() {
+  if (!S.downloads.length) return;
+  const cache = "caches" in window ? await caches.open(AUDIO_CACHE).catch(() => null) : null;
+  for (const id of S.downloads) {
+    const t = byId.get(id);
+    if (!t) continue;
+    for (const url of [t.src, t.lossless].filter(Boolean)) {
+      if (engine.hasDownload(url)) { engine.offline.set(url, true); continue; }
+      try {
+        const res = await cache?.match(url);
+        if (!res) continue;
+        await engine.saveDownload(url, await res.blob());
+        await cache.delete(url);
+      } catch { /* keep the old copy; try again next launch */ }
+    }
+  }
+}
+
 async function downloadIds(ids, label) {
-  if (!("caches" in window)) return toast("Downloads aren't available here");
+  if (!engine.native && !("caches" in window)) return toast("Downloads aren't available here");
   if (downloading) return toast("Already downloading");
   const todo = ids.map((id) => byId.get(id)).filter((t) => t && isRemote(t) && !isDownloaded(t.id));
   if (!todo.length) return toast(ids.every(isDownloaded) ? "Already downloaded" : "These songs are already on this device");
   downloading = true;
-  const cache = await caches.open(AUDIO_CACHE);
+  const cache = engine.native ? null : await caches.open(AUDIO_CACHE);
   let done = 0;
   try {
     for (const t of todo) {
@@ -2783,8 +2854,11 @@ async function downloadIds(ids, label) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(res.status);
       const blob = await res.blob();
-      await cache.put(url, new Response(blob, { headers: { "Content-Type": blob.type || "audio/mpeg" } }));
-      engine.offline.set(url, URL.createObjectURL(blob));
+      if (engine.native) await engine.saveDownload(url, blob);
+      else {
+        await cache.put(url, new Response(blob, { headers: { "Content-Type": blob.type || "audio/mpeg" } }));
+        engine.offline.set(url, URL.createObjectURL(blob));
+      }
       S.downloads.push(t.id);
       done++;
       save();
@@ -2803,8 +2877,10 @@ async function removeDownloads(ids) {
     const t = byId.get(id);
     if (!t) continue;
     for (const url of [t.src, t.lossless].filter(Boolean)) {
+      if (engine.native) engine.removeDownload(url);
       const b = engine.offline.get(url);
-      if (b) { engine.offline.delete(url); URL.revokeObjectURL(b); }
+      if (typeof b === "string") URL.revokeObjectURL(b);
+      engine.offline.delete(url);
       await cache?.delete(url);
     }
   }
@@ -3071,6 +3147,11 @@ async function boot() {
   engine.crossfadeSeconds = st.crossfade;
   engine.pitch = st.pitch;
   engine.reverb = st.reverb;
+  // the phone's notification fetches the cover itself if the page is asleep when a song changes
+  engine.artFor = (t) => {
+    const u = trackArt(t).url;
+    return /^(data|blob):/.test(u) ? "" : new URL(u, location.href).href;
+  };
   applyGlass();
 
   let lib = { tracks: [] };

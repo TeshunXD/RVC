@@ -19,8 +19,8 @@ import android.util.Log;
 
 /**
  * Keeps the app alive while music plays and gives it a media notification, lock-screen controls
- * and headset/Bluetooth buttons. The music itself plays in the WebView; this service just
- * mirrors its state and forwards button presses back to it.
+ * and headset/Bluetooth buttons. The music plays in NativeAudio (or, in the browser build of
+ * the page, in the WebView); this service mirrors its state and routes button presses.
  */
 public class PlaybackService extends Service {
     private static final String TAG = "Nocturne";
@@ -86,6 +86,10 @@ public class PlaybackService extends Service {
         });
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         session.setSessionActivity(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE));
+        if (Build.VERSION.SDK_INT < 26) {
+            // older Android only sends headset and Bluetooth buttons to sessions that ask
+            session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        }
         session.setActive(true);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Nocturne:playback");
@@ -94,6 +98,25 @@ public class PlaybackService extends Service {
 
     private void cmd(String c, double arg) {
         Commands cb = commands;
+        NativeAudio na = NativeAudio.inUse() ? NativeAudio.peek() : null;
+        if (na != null) {
+            // the music plays natively: handle what we can here, so the buttons work even
+            // while the page is asleep or gone; the queue (next/previous) belongs to the page
+            switch (c) {
+                case "play": na.play(); return;
+                case "pause": na.pause(); return;
+                case "toggle": na.toggle(); return;
+                case "seek": na.seek(arg); return;
+                case "next":
+                    if (cb == null && na.skipToUpcoming()) return;
+                    break;
+                case "prev":
+                    if (cb == null) { na.seek(0); return; }
+                    break;
+                default:
+            }
+        }
+        if ("toggle".equals(c)) c = latest.playing ? "pause" : "play";
         if (cb != null) cb.send(c, arg);
     }
 
@@ -102,8 +125,7 @@ public class PlaybackService extends Service {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_CMD.equals(action)) {
             String c = intent.getStringExtra("cmd");
-            if ("toggle".equals(c)) c = latest.playing ? "pause" : "play";
-            cmd(c, 0);
+            if (c != null) cmd(c, 0);
         }
         render();
         return START_NOT_STICKY;

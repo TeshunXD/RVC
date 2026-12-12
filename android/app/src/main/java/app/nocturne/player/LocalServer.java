@@ -17,9 +17,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * A tiny read-only HTTP/1.1 server on 127.0.0.1 that serves the bundled web player and music.
+ * A tiny HTTP/1.1 server on 127.0.0.1 that serves the bundled web player and music.
  * It supports Range requests, so audio can seek, and it keeps everything on one origin, which
- * Web Audio (EQ, Sound Check, visualizer) needs. Plain Java, so it can be tested off-device.
+ * Web Audio (EQ, Sound Check, visualizer) needs. It also takes uploads (PUT) into the app's own
+ * song store, if given a Sink. Plain Java, so it can be tested off-device.
  */
 public final class LocalServer {
 
@@ -27,6 +28,11 @@ public final class LocalServer {
     public interface Source {
         /** Opens a file. Throws FileNotFoundException if there isn't one. */
         Opened open(String path) throws IOException;
+    }
+
+    /** Where uploads go (PUT): the app's own song store. Throws FileNotFoundException to refuse a path. */
+    public interface Sink {
+        void put(String path, InputStream body, long length) throws IOException;
     }
 
     public static final class Opened {
@@ -43,6 +49,7 @@ public final class LocalServer {
     public static final int PREFERRED_PORT = 47621;
 
     private final Source source;
+    private final Sink sink;
     private final ExecutorService pool = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "nocturne-http");
         t.setDaemon(true);
@@ -51,7 +58,12 @@ public final class LocalServer {
     private ServerSocket socket;
 
     public LocalServer(Source source) {
+        this(source, null);
+    }
+
+    public LocalServer(Source source, Sink sink) {
         this.source = source;
+        this.sink = sink;
     }
 
     /** Starts listening and returns the port. Tries the preferred port first. */
@@ -109,20 +121,44 @@ public final class LocalServer {
                 return;
             }
             String method = req[0];
-            if (!method.equals("GET") && !method.equals("HEAD")) {
+            boolean put = method.equals("PUT") && sink != null;
+            if (!method.equals("GET") && !method.equals("HEAD") && !put) {
                 status(out, 405, "Method Not Allowed");
                 return;
             }
             String range = null;
+            long length = -1;
             for (int i = 1; i < lines.length; i++) {
                 int colon = lines[i].indexOf(':');
-                if (colon > 0 && lines[i].substring(0, colon).trim().equalsIgnoreCase("range")) {
-                    range = lines[i].substring(colon + 1).trim();
+                if (colon <= 0) continue;
+                String name = lines[i].substring(0, colon).trim();
+                String value = lines[i].substring(colon + 1).trim();
+                if (name.equalsIgnoreCase("range")) range = value;
+                else if (name.equalsIgnoreCase("content-length")) {
+                    try {
+                        length = Long.parseLong(value);
+                    } catch (NumberFormatException ignored) {
+                    }
                 }
             }
             String path = resolve(req[1]);
             if (path == null) {
                 status(out, 403, "Forbidden");
+                return;
+            }
+            if (put) {
+                if (length < 0) {
+                    status(out, 411, "Length Required");
+                    return;
+                }
+                client.setSoTimeout(60000);
+                try {
+                    sink.put(path, in, length);
+                } catch (FileNotFoundException e) {
+                    status(out, 403, "Forbidden");
+                    return;
+                }
+                status(out, 201, "Created");
                 return;
             }
             serve(out, path, range, method.equals("HEAD"));

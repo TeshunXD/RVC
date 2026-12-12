@@ -82,12 +82,34 @@ public class NocturneApp extends Application {
         throw new FileNotFoundException(rest);
     }
 
+    static java.io.File storeDir(android.content.Context c) {
+        return new java.io.File(c.getFilesDir(), "store");
+    }
+
+    /** A saved song's name is letters, digits, dot, dash and underscore only. */
+    static boolean validKey(String key) {
+        return key != null && key.matches("[A-Za-z0-9_.-]{1,96}") && !key.startsWith(".") && !key.endsWith(".part");
+    }
+
+    private static java.io.File storeFile(java.io.File dir, String path, String prefix) {
+        if (!path.startsWith(prefix)) return null;
+        String key = path.substring(prefix.length());
+        return validKey(key) ? new java.io.File(dir, key) : null;
+    }
+
     public static synchronized int ensureServer(Application app) {
         if (server != null) return port;
         final AssetManager am = app.getAssets();
         final ContentResolver cr = app.getContentResolver();
         final String devicePrefix = "www/device/" + TOKEN + "/";
+        final String storePrefix = "www/store/" + TOKEN + "/";
+        final java.io.File storeDir = storeDir(app);
         server = new LocalServer(path -> {
+            if (path.startsWith("www/store/")) {
+                java.io.File f = storeFile(storeDir, path, storePrefix);
+                if (f == null || !f.isFile()) throw new FileNotFoundException(path);
+                return new LocalServer.Opened(new java.io.FileInputStream(f), f.length());
+            }
             if (path.startsWith("www/device/")) {
                 if (!path.startsWith(devicePrefix)) throw new FileNotFoundException(path);
                 return openDevice(cr, path.substring(devicePrefix.length()));
@@ -108,6 +130,29 @@ public class NocturneApp extends Application {
                 in.close();
                 byte[] all = b.toByteArray();
                 return new LocalServer.Opened(new ByteArrayInputStream(all), all.length);
+            }
+        }, (path, body, length) -> {
+            // downloaded and imported songs, saved by the page so the native player can read them
+            java.io.File f = storeFile(storeDir, path, storePrefix);
+            if (f == null) throw new FileNotFoundException(path);
+            storeDir.mkdirs();
+            java.io.File tmp = new java.io.File(storeDir, f.getName() + ".part");
+            try (java.io.OutputStream out = new java.io.FileOutputStream(tmp)) {
+                byte[] buf = new byte[64 * 1024];
+                long left = length;
+                while (left > 0) {
+                    int n = body.read(buf, 0, (int) Math.min(buf.length, left));
+                    if (n < 0) throw new IOException("upload cut short");
+                    out.write(buf, 0, n);
+                    left -= n;
+                }
+            } catch (IOException e) {
+                tmp.delete();
+                throw e;
+            }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+                throw new IOException("could not save " + f);
             }
         });
         try {

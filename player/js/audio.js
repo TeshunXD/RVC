@@ -325,6 +325,12 @@ export class Engine extends EventTarget {
     }
   }
 
+  /** How far the current song has loaded, in seconds. */
+  bufferedEnd() {
+    const b = this.deck.el.buffered;
+    return b.length ? b.end(b.length - 1) : 0;
+  }
+
   /** Frequency data for the visualizer (0–255 per bin), or null before playback starts. */
   frequencies(arr) {
     if (!this.analyser) return null;
