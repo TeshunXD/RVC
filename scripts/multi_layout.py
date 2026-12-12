@@ -33,7 +33,8 @@ o, inst, back, echo = o[:n], inst[:n], back[:n], echo[:n]
 voices = {k: v[:n] for k, v in voices.items()}
 END = n / sr
 t = np.arange(n) / sr
-xf = 0.02
+import os
+xf = float(os.environ.get("XF", "0.02"))
 
 
 def win(a, b):
