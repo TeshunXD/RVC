@@ -80,11 +80,36 @@ def featuring(names):
 
 
 def lyrics_for(mp3):
-    """Music/Lyrics/<song file name>.lrc (or a .lrc right next to the song)."""
+    """Music/Lyrics/<song file name>.lrc (or a .lrc right next to the song).
+
+    A song made of other songs (listed in Music/Lyrics/medleys.json as
+    [[part file name, start seconds], ...]) gets its parts' lyrics stitched
+    together, each shifted to where that part starts.
+    """
     for lrc in (MUSIC / "Lyrics" / (mp3.stem + ".lrc"), mp3.with_suffix(".lrc")):
         if lrc.exists():
             return lrc.read_text(encoding="utf-8").strip()
-    return None
+    medleys = MUSIC / "Lyrics" / "medleys.json"
+    parts = json.loads(medleys.read_text(encoding="utf-8")).get(mp3.stem) if medleys.exists() else None
+    if not parts:
+        return None
+    lines = []
+    for i, (name, start) in enumerate(parts):
+        lrc = MUSIC / "Lyrics" / (name + ".lrc")
+        if not lrc.exists():
+            continue
+        end = parts[i + 1][1] if i + 1 < len(parts) else float("inf")
+        for line in lrc.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"\[(\d+):(\d+(?:\.\d+)?)\](.*)", line)
+            if not m:
+                continue
+            t = int(m.group(1)) * 60 + float(m.group(2)) + start
+            if t < end:
+                lines.append((t, m.group(3)))
+    if not lines:
+        return None
+    lines.sort(key=lambda x: x[0])
+    return "\n".join(f"[{int(t // 60):02d}:{t % 60:05.2f}]{text}" for t, text in lines)
 
 
 def track_no(tags):
