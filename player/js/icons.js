@@ -1,0 +1,58 @@
+// Small hand-drawn icon set (24×24). Stroke icons use currentColor.
+const S = (d, extra = "") =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
+const F = (d) => `<svg viewBox="0 0 24 24" fill="currentColor">${d}</svg>`;
+
+export const icons = {
+  home: S('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+  homeFill: F('<path d="M12 2.2 2.4 10.3a1 1 0 0 0-.4.8V20a2 2 0 0 0 2 2h5v-7h6v7h5a2 2 0 0 0 2-2v-8.9a1 1 0 0 0-.4-.8z"/>'),
+  search: S('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'),
+  searchBold: S('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', 'stroke-width="2.8"'),
+  library: S('<path d="M4 3v18M9 3v18M14 4l6 16"/>'),
+  plus: S('<path d="M12 5v14M5 12h14"/>'),
+  arrowRight: S('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  play: F('<path d="M7 4.5v15a1 1 0 0 0 1.5.87l12.5-7.5a1 1 0 0 0 0-1.74L8.5 3.63A1 1 0 0 0 7 4.5z"/>'),
+  pause: F('<rect x="6" y="4" width="4.2" height="16" rx="1.2"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2"/>'),
+  next: F('<path d="M5 5.2v13.6a.8.8 0 0 0 1.2.7L16 13.3V19a1 1 0 0 0 2 0V5a1 1 0 0 0-2 0v5.7L6.2 4.5A.8.8 0 0 0 5 5.2z"/>'),
+  prev: F('<path d="M19 5.2v13.6a.8.8 0 0 1-1.2.7L8 13.3V19a1 1 0 0 1-2 0V5a1 1 0 0 1 2 0v5.7l9.8-6.2a.8.8 0 0 1 1.2.7z"/>'),
+  shuffle: S('<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'),
+  repeat: S('<path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+  heart: S('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>'),
+  heartFill: F('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>'),
+  check: S('<path d="M20 6 9 17l-5-5"/>'),
+  checkCircle: F('<path d="M12 1.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zm-1.4 14.9-4.2-4.2 1.4-1.4 2.8 2.8 5.6-5.6 1.4 1.4z"/>'),
+  plusCircle: S('<circle cx="12" cy="12" r="9.5"/><path d="M12 8v8M8 12h8"/>'),
+  queue: S('<path d="M3 5h12M3 10h12M3 15h7"/><path d="M15 14v7l5-3.5z" fill="currentColor"/>'),
+  mic: S('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>'),
+  panel: S('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M16.5 9h2M16.5 12h2"/>'),
+  volHigh: S('<path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'),
+  volMid: S('<path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>'),
+  volLow: S('<path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/>'),
+  volMute: S('<path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><path d="m22 9-6 6M16 9l6 6"/>'),
+  expand: S('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
+  collapse: S('<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>'),
+  close: S('<path d="M18 6 6 18M6 6l12 12"/>'),
+  more: F('<circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>'),
+  clock: S('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  sliders: S('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+  note: S('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+  chevLeft: S('<path d="m15 18-6-6 6-6"/>'),
+  chevRight: S('<path d="m9 18 6-6-6-6"/>'),
+  chevDown: S('<path d="m6 9 6 6 6-6"/>'),
+  pin: F('<path d="M15.5 2.5 21.5 8.5l-1.4 1.4-1-1-3.6 3.6.5 4.2-1.4 1.4-3.5-3.5-5 5-1.4-1.4 5-5L6.2 9.7l1.4-1.4 4.2.5 3.6-3.6-1-1z"/>'),
+  edit: S('<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  trash: S('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
+  upload: S('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>'),
+  timer: S('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>'),
+  wave: S('<path d="M2 12h2M6 8v8M10 4v16M14 7v10M18 10v4M22 12h0"/>'),
+  list: S('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
+  user: S('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  bell: S('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>'),
+  keyboard: S('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 15h10"/>'),
+  lossless: S('<path d="M2 12h2l2-6 3 12 3-9 2 6 2-3h6"/>'),
+  sync: S('<path d="M21 12a9 9 0 0 1-15.4 6.4L3 16M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M3 21v-5h5"/>'),
+  sparkle: F('<path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7zM19 15l1 2.7 2.7 1-2.7 1L19 22.5l-1-2.8-2.7-1 2.7-1z"/>'),
+};
+
+export const icon = (name, cls = "") =>
+  `<span class="ic ${cls}" aria-hidden="true">${icons[name] || ""}</span>`;

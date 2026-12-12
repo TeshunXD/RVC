@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Scan ../Music and write library.json for the player.
+
+For every track it records title/artist/album from the tags, duration,
+integrated loudness (for Sound Check), a 160-bin waveform for the scrubber,
+whether a lossless FLAC copy exists, and the date the file was added in git.
+
+Run from anywhere:  python3 player/build_library.py
+"""
+import json
+import re
+import struct
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MUSIC = ROOT / "Music"
+OUT = Path(__file__).resolve().parent / "library.json"
+BINS = 160
+
+
+def probe(path):
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags",
+         "-of", "json", str(path)],
+        capture_output=True, text=True, check=True).stdout
+    fmt = json.loads(out)["format"]
+    tags = {k.lower(): v for k, v in fmt.get("tags", {}).items()}
+    return float(fmt["duration"]), tags
+
+
+def loudness(path):
+    err = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128",
+         "-f", "null", "-"], capture_output=True, text=True).stderr
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    return float(m[-1]) if m else None
+
+
+def peaks(path):
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "4000",
+         "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    n = len(raw) // 2
+    samples = struct.unpack(f"<{n}h", raw[: n * 2])
+    step = max(1, n // BINS)
+    out = []
+    for i in range(BINS):
+        chunk = samples[i * step:(i + 1) * step]
+        if not chunk:
+            out.append(0)
+            continue
+        rms = (sum(s * s for s in chunk) / len(chunk)) ** 0.5
+        out.append(rms)
+    top = max(out) or 1
+    return [round(v / top, 3) for v in out]
+
+
+def added(path):
+    out = subprocess.run(
+        ["git", "log", "--follow", "--diff-filter=A", "--format=%aI", "--",
+         str(path.relative_to(ROOT))], cwd=ROOT, capture_output=True, text=True).stdout
+    lines = out.strip().splitlines()
+    return lines[-1] if lines else None
+
+
+def main():
+    tracks = []
+    for mp3 in sorted(MUSIC.rglob("*.mp3")):
+        dur, tags = probe(mp3)
+        flac = mp3.with_suffix(".flac")
+        title = tags.get("title", mp3.stem)
+        album = tags.get("album") or title  # untagged = a single
+        feat = re.search(r"\(feat\. ([^)]+)\)", title)
+        tracks.append({
+            "id": re.sub(r"[^a-z0-9]+", "-", f"{album}-{title}".lower()).strip("-"),
+            "title": title,
+            "name": re.sub(r"\s*\(feat\. [^)]+\)", "", title),
+            "artist": tags.get("artist", "Unknown artist"),
+            "featuring": feat.group(1) if feat else None,
+            "album": album,
+            "single": not tags.get("album"),
+            "duration": round(dur, 2),
+            "src": "../" + str(mp3.relative_to(ROOT)),
+            "lossless": "../" + str(flac.relative_to(ROOT)) if flac.exists() else None,
+            "lufs": loudness(mp3),
+            "peaks": peaks(mp3),
+            "added": added(mp3),
+            "comment": tags.get("comment"),
+        })
+        print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
+    OUT.write_text(json.dumps({"tracks": tracks}, indent=1))
+    print(f"wrote {OUT.relative_to(ROOT)} with {len(tracks)} tracks")
+
+
+if __name__ == "__main__":
+    main()
