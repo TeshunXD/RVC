@@ -269,7 +269,12 @@ public class MainActivity extends Activity implements PlaybackService.Commands {
     @SuppressWarnings("deprecation")
     private void preferFastestRefreshRate(Window w) {
         if (Build.VERSION.SDK_INT < 23) return;
-        Display d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        Display d;
+        try {
+            d = Build.VERSION.SDK_INT >= 30 ? getDisplay() : getWindowManager().getDefaultDisplay();
+        } catch (RuntimeException e) {
+            d = getWindowManager().getDefaultDisplay(); // no display attached yet on some setups
+        }
         if (d == null) return;
         Display.Mode cur = d.getMode(), best = cur;
         for (Display.Mode m : d.getSupportedModes()) {
