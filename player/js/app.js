@@ -503,13 +503,16 @@ function libraryItems() {
   const recentAt = (k) => S.recents.find((r) => r.key === k)?.at || "";
   if (coll("liked").ids.length) items.push({ key: "liked", type: "playlist", pinned: true, ...coll("liked") });
   for (const p of S.playlists) items.push({ ...coll("playlist:" + p.id), at: recentAt("playlist:" + p.id) || p.created });
+  // Albums, singles and artists only join the library once you've played or liked something from them.
+  const liked = likedSet();
+  const lastTouch = (c) => recentAt(c.key) || (c.ids.some((id) => plays(id) || liked.has(id)) ? "0" : "");
   for (const a of allAlbums()) {
     const c = coll("album:" + a.name);
-    items.push({ ...c, at: recentAt(c.key) || byId.get(c.ids[0])?.added || "" });
+    if (lastTouch(c)) items.push({ ...c, at: recentAt(c.key) || byId.get(c.ids[0])?.added || "" });
   }
   for (const a of allArtists()) {
     const c = coll("artist:" + a.name);
-    items.push({ ...c, at: recentAt(c.key) });
+    if (lastTouch(c)) items.push({ ...c, at: recentAt(c.key) });
   }
   return items;
 }
@@ -584,6 +587,7 @@ function renderLibraryInto(el, page = false) {
           ${playing && !engine.paused ? `<span class="spk">${icon("volHigh")}</span>` : ""}
         </div>`;
       }).join("")}
+      ${!term && !items.some((it) => it.type === "album" || it.type === "artist") && filter !== "playlists" ? `<div class="lib-empty"><b>Your music shows up here</b><p>Play or like a song and its album and artists will be saved here.</p><a class="pill-btn" href="#/">Start listening</a></div>` : ""}
       ${!S.playlists.length && filter !== "albums" && filter !== "artists" ? `<div class="lib-empty"><b>Create your first playlist</b><p>It's easy, we'll help you.</p><button class="pill-btn" data-act="new-playlist">Create playlist</button></div>` : ""}
     </div>`;
   $(".lib-list", el).scrollTop = scroll;
@@ -2284,8 +2288,10 @@ engine.addEventListener("time", () => {
   const now = Date.now();
   if (!ui.countedPlay && engine.currentTime > Math.min(30, engine.duration * 0.5) && Q.current) {
     ui.countedPlay = true;
+    const first = !S.plays[Q.current];
     S.plays[Q.current] = (S.plays[Q.current] || 0) + 1;
     save();
+    if (first) renderSidebar();
   }
   if (now - lastSessionSave > 5000) { lastSessionSave = now; saveSession(); setMediaState(); }
   if (ui.sleepAt && now >= ui.sleepAt) { ui.sleepAt = null; engine.pause(); toast("Sleep timer: goodnight"); }
