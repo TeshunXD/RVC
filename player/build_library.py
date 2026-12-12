@@ -78,6 +78,11 @@ def lyrics_for(mp3):
     return None
 
 
+def track_no(tags):
+    m = re.match(r"\s*(\d+)", tags.get("track", "") or "")
+    return int(m.group(1)) if m else None
+
+
 def added(path):
     out = subprocess.run(
         ["git", "log", "--follow", "--diff-filter=A", "--format=%aI", "--",
@@ -110,8 +115,11 @@ def main():
             "added": added(mp3),
             "comment": tags.get("comment"),
             "lyrics": lyrics_for(mp3),
+            "track": track_no(tags),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
+    # numbered tracks first, in order, within each album; the rest keep file-name order
+    tracks.sort(key=lambda t: (t["src"].rsplit("/", 1)[0], t["album"], t["track"] is None, t["track"] or 0))
     OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
     print(f"wrote {OUT.relative_to(ROOT)} with {len(tracks)} tracks")
 
