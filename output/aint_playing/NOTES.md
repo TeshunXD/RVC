@@ -10,8 +10,10 @@ Source stems: aintplaying.
 | 1:40.0-2:04.1 | Carti |
 | 2:04.1-end | Original lead |
 
-Original lead = uncleaned (echo kept). Each converted section level-matched to the original singer there.
-Removed echo goes to backing only under converted sections. All models: index 0.8, protect 0.2, pitch 0.
-Master: no limiter; peak-only soft clipper at -9.9 LUFS (original -9.9).
+Original lead = uncleaned. Each converted section level-matched to the original singer there.
 
-Note: Lil Uzi was converted on its section only (0:35-1:17); the full-song conversion came out nearly silent.
+NO echo removal on this song: the de-echo tool mistook most of this heavily effected vocal for echo
+(removed part -14.4 LUFS vs cleaned part -20.2), which put the original singer into the backing and
+starved the models. So every model converts the original lead directly, one section at a time,
+and the backing is only the song's own backing vocals.
+All models: index 0.8, protect 0.2, pitch 0. Master: no limiter; soft clipper at -9.9 LUFS (original).
