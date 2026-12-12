@@ -1159,9 +1159,26 @@ function parseLyrics(text) {
   }
   if (synced) {
     const s = lines.filter((l) => l.t != null).sort((a, b) => a.t - b.t);
-    return { synced: true, lines: s };
+    return { synced: true, lines: withGaps(s) };
   }
   return { synced: false, lines };
+}
+
+/* Breaks with no words get Apple-Music-style dots: the intro, an empty timed line, and any long pause
+   after a line has had time to be sung. Added gaps are marked "auto" so they're never saved back. */
+function withGaps(lines) {
+  const out = [];
+  for (const l of lines) l.gap = !l.text;
+  if (lines.length && lines[0].t > 3) out.push({ t: 0, text: "", gap: true, auto: true });
+  lines.forEach((l, i) => {
+    out.push(l);
+    const n = lines[i + 1];
+    if (!l.gap && n && !n.gap) {
+      const sung = Math.min(6, 1.2 + l.text.length * 0.075);
+      if (n.t - (l.t + sung) >= 5) out.push({ t: l.t + sung, text: "", gap: true, auto: true });
+    }
+  });
+  return out;
 }
 
 function activeLine(ly, t) {
@@ -1274,7 +1291,7 @@ function renderFullSide() {
   }
   if (ui.lyFix === t.id) { side.innerHTML = lyricsFixer(t, ly); bindLyricsFixer(side, t, ly); return; }
   side.innerHTML = `<div class="lyrics ${ly.synced ? "" : "unsynced"}">${ly.lines.map((l, i) =>
-    `<p class="ly ${l.text ? "" : "gap"}" data-i="${i}" ${l.t != null ? `data-t="${l.t}"` : ""}>${l.text ? esc(l.text) : "♪ ♪ ♪"}</p>`).join("")}
+    `<p class="ly ${l.gap ? "gap" : ""}" data-i="${i}" ${l.t != null ? `data-t="${l.t}"` : ""}>${l.gap ? '<span class="dots" aria-label="Instrumental"><i></i><i></i><i></i></span>' : esc(l.text)}</p>`).join("")}
     <p class="ly-tools"><button class="pill-btn ghost" data-act="ly-fix" data-tid="${t.id}">${icon("edit")} Fix lines</button><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">Edit all</button></p></div>
     ${isMobile() ? `<div class="ly-side"><button class="gbtn glass sm" data-act="ly-fix" data-tid="${t.id}" aria-label="Fix lines">${icon("edit")}</button><button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
   const box = $(".lyrics", side);
@@ -1293,7 +1310,7 @@ const lrcStamp = (t) => {
 function lyricsFixer(t, ly) {
   return `<div class="ly-fix">
     <div class="ly-fix-head"><b>Fix lines</b><small>Tap a line and type the right words. Timing stays the same. Tap a time to hear that line.</small></div>
-    <div class="ly-fix-list">${ly.lines.map((l, i) => `<div class="ly-fix-row" data-i="${i}">
+    <div class="ly-fix-list">${ly.lines.filter((l) => !l.auto).map((l, i) => `<div class="ly-fix-row" data-i="${i}">
       ${l.t != null ? `<button class="ly-fix-t" data-seek="${l.t}">${fmt(l.t)}</button>` : ""}
       <div class="ly-fix-text" contenteditable="plaintext-only" spellcheck="false" data-orig="${esc(l.text)}">${esc(l.text)}</div></div>`).join("")}</div>
     <div class="ly-fix-bar"><button class="pill-btn ghost" data-fix="cancel">Cancel</button><button class="pill-btn ghost" data-fix="download">${icon("download")} .lrc</button><button class="pill-btn" data-fix="save">Save</button></div>
@@ -1301,8 +1318,9 @@ function lyricsFixer(t, ly) {
 }
 function bindLyricsFixer(side, t, ly) {
   const box = $(".ly-fix", side);
+  const rows = ly.lines.filter((l) => !l.auto);
   const collect = () => $$(".ly-fix-text", box)
-    .map((el, i) => (ly.lines[i].t != null ? lrcStamp(ly.lines[i].t) : "") + el.textContent.replace(/\s+/g, " ").trim())
+    .map((el, i) => (rows[i].t != null ? lrcStamp(rows[i].t) : "") + el.textContent.replace(/\s+/g, " ").trim())
     .join("\n");
   box.addEventListener("input", (e) => {
     const el = e.target.closest(".ly-fix-text");
@@ -1377,6 +1395,12 @@ function refreshFullTime(force = false) {
       if (on && Date.now() - ui.userScrolledLyrics > 2500) {
         box.scrollTo({ top: on.offsetTop - box.clientHeight * 0.32, behavior: force ? "auto" : "smooth" });
       }
+    }
+    const g = idx >= 0 && ly.lines[idx].gap ? ly.lines[idx] : null;
+    if (g) {
+      const end = ly.lines[idx + 1]?.t ?? d;
+      const f = Math.max(0, Math.min(1, (t - S.settings.lyricsDelay - g.t) / Math.max(0.5, end - g.t)));
+      $$(".ly.on .dots i", box).forEach((dot, k) => (dot.style.opacity = (0.28 + 0.72 * Math.max(0, Math.min(1, f * 3 - k))).toFixed(2)));
     }
   }
 }
