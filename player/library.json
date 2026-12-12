@@ -2150,6 +2150,14 @@
   }
  ],
  "artists": {
+  "Slicer": {
+   "image": "artists/Slicer.jpg",
+   "rgb": [
+    95,
+    77,
+    53
+   ]
+  },
   "teshun": {
    "image": "artists/teshun.jpg",
    "rgb": [
