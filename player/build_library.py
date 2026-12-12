@@ -20,6 +20,9 @@ OUT = Path(__file__).resolve().parent / "library.json"
 BINS = 160
 
 
+# The site's address, so the Android app (served from 127.0.0.1) can reach the account API.
+API = ""
+
 def probe(path):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags",
@@ -154,7 +157,7 @@ def main():
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
     # numbered tracks first, in order, within each album; the rest keep file-name order
     tracks.sort(key=lambda t: (t["src"].rsplit("/", 1)[0], t["album"], t["track"] is None, t["track"] or 0))
-    OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
+    OUT.write_text(json.dumps({"api": API, "tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
     print(f"wrote {OUT.relative_to(ROOT)} with {len(tracks)} tracks")
 
 
