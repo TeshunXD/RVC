@@ -11,6 +11,7 @@ import json
 import re
 import struct
 import subprocess
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,15 +57,16 @@ def peaks(path):
     return [round(v / top, 3) for v in out]
 
 
-def artist_photos():
-    """player/artists/<Artist Name>.jpg|png becomes that artist's picture (and the avatar for "you")."""
+def artist_photos(folder="artists"):
+    """player/artists/<Artist Name>.jpg|png becomes that artist's picture (and the avatar for "you");
+    player/albums/<Album Name>.jpg|png becomes that album's cover."""
     out = {}
-    for img in sorted((Path(__file__).resolve().parent / "artists").glob("*")):
+    for img in sorted((Path(__file__).resolve().parent / folder).glob("*")):
         if img.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
             continue
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(img), "-vf", "scale=1:1:flags=area",
                               "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-        out[img.stem] = {"image": "artists/" + img.name, "rgb": list(raw[:3])}
+        out[img.stem] = {"image": folder + "/" + urllib.parse.quote(img.name), "rgb": list(raw[:3])}
     return out
 
 
@@ -101,7 +103,7 @@ def main():
             "comment": tags.get("comment"),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
-    OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos()}, indent=1))
+    OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
     print(f"wrote {OUT.relative_to(ROOT)} with {len(tracks)} tracks")
 
 

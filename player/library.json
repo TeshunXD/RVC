@@ -1426,5 +1426,15 @@
     43
    ]
   }
+ },
+ "albums": {
+  "Winter Tapes": {
+   "image": "albums/Winter%20Tapes.jpg",
+   "rgb": [
+    165,
+    167,
+    164
+   ]
+  }
  }
 }

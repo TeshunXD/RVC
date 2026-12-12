@@ -98,7 +98,7 @@ if (!musicSource.endsWith("/")) musicSource += "/"
             project.delete(out)
             project.copy {
                 from(new File(repoRoot, "player")) {
-                    include "index.html", "styles.css", "js/**", "artists/**", "manifest.webmanifest", "icon-512.png"
+                    include "index.html", "styles.css", "js/**", "artists/**", "albums/**", "manifest.webmanifest", "icon-512.png"
                 }
                 into new File(out, "player")
             }

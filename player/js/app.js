@@ -110,11 +110,13 @@ function allAlbums() {
 function albumArt(name) {
   const t = tracks.find((x) => x.album === name);
   if (t?.pic) return t.pic;
+  const p = albumPics[name];
+  if (p) { const rgb = p.rgb || [80, 80, 80]; return { url: p.image, rgb, color: `rgb(${rgb.join(",")})` }; }
   const title = t?.single ? t.name : name;
   return cover("album:" + name, { title, subtitle: t?.artist });
 }
 const trackArt = (t) => (t.pic ? t.pic : albumArt(t.album));
-let artistPics = {};
+let artistPics = {}, albumPics = {};
 const artistArt = (name) => {
   const p = artistPics[name];
   if (!p) return cover("artist:" + name, {});
@@ -2888,6 +2890,7 @@ async function boot() {
   if (lib.remote) lib = await remoteLibrary(lib);
   tracks = lib.tracks.slice();
   artistPics = lib.artists || {};
+  albumPics = lib.albums || {};
   for (const rec of await store.allImported()) tracks.push(await trackFromImported(rec));
   tracks.forEach((t) => byId.set(t.id, t));
   await loadDeviceTracks();
@@ -2929,7 +2932,7 @@ async function remoteLibrary(local) {
       t.src = abs(t.src);
       t.lossless = abs(t.lossless);
     }
-    for (const a of Object.values(lib.artists || {})) a.image = abs(a.image);
+    for (const a of [...Object.values(lib.artists || {}), ...Object.values(lib.albums || {})]) a.image = abs(a.image);
     return { ...lib, remote: local.remote };
   } catch {
     return local;

@@ -33,8 +33,9 @@ def main():
     for name in ["index.html", "styles.css", "manifest.webmanifest", "icon-512.png"]:
         shutil.copy2(ROOT / "player" / name, player / name)
     shutil.copytree(ROOT / "player" / "js", player / "js")
-    if (ROOT / "player" / "artists").exists():
-        shutil.copytree(ROOT / "player" / "artists", player / "artists")
+    for extra in ("artists", "albums"):
+        if (ROOT / "player" / extra).exists():
+            shutil.copytree(ROOT / "player" / extra, player / extra)
 
     lib = json.loads((ROOT / "player" / "library.json").read_text())
     for t in lib["tracks"]:
