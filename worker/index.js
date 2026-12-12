@@ -1,8 +1,11 @@
 // Serves the site's static files, adding byte-range support for the music.
 // Cloudflare's static asset hosting answers every Range request with the whole file (200),
 // which makes browsers jump back to 0:00 when you seek. This slices the file instead (206).
+import { handleApi } from "./api.js";
+
 export default {
   async fetch(request, env) {
+    if (new URL(request.url).pathname.startsWith("/api/")) return handleApi(request, env);
     const range = request.headers.get("Range");
     const plain = new Request(request.url, { method: request.method, headers: stripRange(request.headers) });
     const res = await env.ASSETS.fetch(plain);

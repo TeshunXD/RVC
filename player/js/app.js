@@ -3,6 +3,7 @@ import { cover, mosaic, averageColor } from "./covers.js";
 import { Engine, EQ_BANDS, EQ_PRESETS } from "./audio.js";
 import { NativeEngine } from "./native-audio.js";
 import * as store from "./store.js";
+import * as account from "./account.js";
 import { readTags } from "./id3.js";
 
 // Working name — change it here (and in index.html <title>).
@@ -57,7 +58,19 @@ const EQBARS = '<span class="eqbars"><i></i><i></i><i></i><i></i></span>';
 
 /* ------------------------------------------------------------------ state */
 const S = store.load();
-const save = () => store.save(S);
+let lastSynced = "";
+const save = () => {
+  store.save(S);
+  if (!account.signedIn()) return;
+  const snap = JSON.stringify(account.pick(S));
+  if (snap === lastSynced) return; // e.g. only the playback position moved
+  lastSynced = snap;
+  account.queuePush(() => account.pick(S));
+};
+// the admin's lyric fixes and removed songs, shared by everyone (cached for offline starts)
+let catalog = account.cachedCatalog();
+let hiddenTracks = [];
+const isAdmin = () => account.isAdmin();
 // In the Android app the phone's own media player plays the music (less battery, keeps going
 // with the screen off); in a browser it's Web Audio.
 const engine = window.NocturneAndroid?.audioCaps ? new NativeEngine(window.NocturneAndroid) : new Engine();
@@ -121,7 +134,7 @@ function albumArt(name) {
 const trackArt = (t) => (t.pic ? t.pic : albumArt(t.album));
 let artistPics = {}, albumPics = {};
 // your own edits win over the .lrc that ships next to the song
-const lyricsFor = (t) => (t ? S.lyrics[t.id] ?? t.lyrics ?? "" : "");
+const lyricsFor = (t) => (t ? catalog.lyrics?.[t.id] ?? t.lyrics ?? "" : "");
 const artistArt = (name) => {
   const p = artistPics[name];
   if (!p) return cover("artist:" + name, {});
@@ -483,10 +496,10 @@ function renderTop() {
         <label class="searchbox">${icon("search")}<input id="q" placeholder="What do you want to play?" autocomplete="off" spellcheck="false"><span class="kbd" title="Browse">${icon("list")}</span></label>
       </div>
       <div class="top-right">
-        <button class="pill-btn ghost" data-act="import">${icon("upload")} Import music</button>
+        ${isAdmin() ? `<button class="pill-btn ghost" data-act="import">${icon("upload")} Import music</button>` : ""}
         <button class="round" data-act="settings" title="Sound &amp; playback">${icon("sliders")}</button>
         <button class="round" data-act="keys" title="Keyboard shortcuts">${icon("keyboard")}</button>
-        <button class="avatar" title="${esc(USER)}">${avatarInner()}</button>
+        <button class="avatar" data-act="account" title="${esc(account.currentUser()?.username || "Account")}">${avatarInner()}</button>
       </div>`;
     const input = $("#q", el);
     input.addEventListener("input", () => {
@@ -516,7 +529,13 @@ function libraryItems() {
   for (const p of S.playlists) items.push({ ...coll("playlist:" + p.id), at: recentAt("playlist:" + p.id) || p.created });
   // Albums, singles and artists only join the library once you've played or liked something from them.
   const liked = likedSet();
-  const lastTouch = (c) => recentAt(c.key) || (c.ids.some((id) => plays(id) || liked.has(id)) ? "0" : "");
+  const removed = S.libRemoved || {};
+  const likedAt = new Map(S.liked.map((x) => [x.id, x.at]));
+  const lastTouch = (c) => {
+    const r = removed[c.key];
+    if (r) return (recentAt(c.key) > r || c.ids.some((id) => (likedAt.get(id) || "") > r)) ? recentAt(c.key) || "0" : "";
+    return recentAt(c.key) || (c.ids.some((id) => plays(id) || liked.has(id)) ? "0" : "");
+  };
   for (const a of allAlbums()) {
     const c = coll("album:" + a.name);
     if (lastTouch(c)) items.push({ ...c, at: recentAt(c.key) || byId.get(c.ids[0])?.added || "" });
@@ -689,7 +708,7 @@ function viewHome() {
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
   return `<div class="page-bg"></div><div class="view-pad">
     ${tracks.length ? "" : deviceCard()}
-    <div class="home-head"><button class="avatar-sm m-only" data-act="settings" title="Sound &amp; playback">${avatarInner()}</button><h1 class="greet">${greet}</h1></div>
+    <div class="home-head"><button class="avatar-sm m-only" data-act="account" title="Account">${avatarInner()}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
     ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })))}
@@ -697,7 +716,7 @@ function viewHome() {
     ${shelf("Your albums", albums.map((c) => card(c)))}
     ${shelf("Singles", singles.map((c) => card(c)))}
     ${shelf("Artists in your library", artists.map((c) => card(c, { round: true })))}
-    <div class="footnote"><p>Tip: drag audio files anywhere to add them. Press <kbd>?</kbd> for keyboard shortcuts.</p></div>
+    <div class="footnote"><p>${isAdmin() ? "Tip: drag audio files anywhere to add them. " : ""}Press <kbd>?</kbd> for keyboard shortcuts.</p></div>
   </div>`;
 }
 
@@ -1373,15 +1392,17 @@ function renderFullSide() {
   if (ui.fullMode !== "lyrics") { side.innerHTML = ""; return; }
   const ly = parseLyrics(lyricsFor(t));
   if (!ly) {
-    side.innerHTML = `<div class="lyrics-empty"><h3>No lyrics yet</h3><p>Paste lyrics for <b>${esc(t.name)}</b>, then tap along while it plays to sync them line by line — or drop in an .lrc file.</p>
-      <button class="btn" data-act="edit-lyrics" data-tid="${t.id}">Add lyrics</button></div>`;
+    side.innerHTML = isAdmin()
+      ? `<div class="lyrics-empty"><h3>No lyrics yet</h3><p>Paste lyrics for <b>${esc(t.name)}</b>, then tap along while it plays to sync them line by line — or drop in an .lrc file. Everyone sees what you save.</p>
+      <button class="btn" data-act="edit-lyrics" data-tid="${t.id}">Add lyrics</button></div>`
+      : `<div class="lyrics-empty"><h3>No lyrics yet</h3><p>Lyrics for <b>${esc(t.name)}</b> aren't out yet.</p></div>`;
     return;
   }
   if (ui.lyFix === t.id) { side.innerHTML = lyricsFixer(t, ly); bindLyricsFixer(side, t, ly); return; }
   side.innerHTML = `<div class="lyrics ${ly.synced ? "" : "unsynced"}">${ly.lines.map((l, i) =>
     `<p class="ly ${l.gap ? "gap" : ""}" data-i="${i}" ${l.t != null ? `data-t="${l.t}"` : ""}>${l.gap ? '<span class="dots" aria-label="Instrumental"><i></i><i></i><i></i></span>' : esc(l.text)}</p>`).join("")}
-    <p class="ly-tools"><button class="pill-btn ghost" data-act="ly-fix" data-tid="${t.id}">${icon("edit")} Fix lines</button><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">Edit all</button></p></div>
-    ${isMobile() ? `<div class="ly-side"><button class="gbtn glass sm" data-act="ly-fix" data-tid="${t.id}" aria-label="Fix lines">${icon("edit")}</button><button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
+    ${isAdmin() ? `<p class="ly-tools"><button class="pill-btn ghost" data-act="ly-fix" data-tid="${t.id}">${icon("edit")} Fix lines</button><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">Edit all</button></p>` : ""}</div>
+    ${isMobile() ? `<div class="ly-side">${isAdmin() ? `<button class="gbtn glass sm" data-act="ly-fix" data-tid="${t.id}" aria-label="Fix lines">${icon("edit")}</button>` : ""}<button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
   const box = $(".lyrics", side);
   const mark = () => (ui.userScrolledLyrics = Date.now());
   box.addEventListener("wheel", mark, { passive: true });
@@ -1438,9 +1459,10 @@ function bindLyricsFixer(side, t, ly) {
     }
     if (v === "save") {
       const n = $$(".ly-fix-text.changed", box).length;
-      S.lyrics[t.id] = collect();
-      save();
-      toast(n ? `Saved ${n} fixed line${n === 1 ? "" : "s"}` : "No changes");
+      if (!n) { toast("No changes"); }
+      else {
+        saveLyrics(t.id, collect()).then((ok) => ok && toast(`Saved ${n} fixed line${n === 1 ? "" : "s"}`));
+      }
     }
     ui.lyFix = null;
     renderFullSide();
@@ -1637,6 +1659,8 @@ function trackMenu(ids, x, y, { ctx } = {}) {
     ] },
     inPlaylist ? { label: "Remove from this playlist", icon: "trash", run: () => removeFromPlaylist(inPlaylist.id, ids) } : null,
     { label: liked ? "Remove from your Liked Songs" : "Save to your Liked Songs", icon: liked ? "checkCircle" : "plusCircle", run: () => toggleLike(ids) },
+    ids.some((id) => Q.userQueue.includes(id)) ? { label: "Remove from queue", icon: "trash", run: () => { Q.userQueue = Q.userQueue.filter((id) => !ids.includes(id)); saveSession(); renderRight(); toast("Removed from queue"); } } : null,
+    ids.some(isDownloaded) ? { label: "Remove download", icon: "trash", run: () => removeDownloads(ids.filter(isDownloaded)) } : null,
     { label: "Add to queue", icon: "queue", run: () => addToQueue(ids) },
     { label: "Play next", icon: "next", run: () => playNext(ids) },
     "-",
@@ -1645,11 +1669,12 @@ function trackMenu(ids, x, y, { ctx } = {}) {
       { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(t.artist)}`) },
       { label: "Go to album", icon: "note", run: () => go(`#/album/${enc(t.album)}`) },
       { label: "View credits", icon: "list", run: () => showCredits(t) },
-      { label: lyricsFor(t) ? "Edit lyrics" : "Add lyrics", icon: "mic", run: () => editLyrics(t.id) },
+      isAdmin() ? { label: lyricsFor(t) ? "Edit lyrics" : "Add lyrics", icon: "mic", run: () => editLyrics(t.id) } : null,
       "-",
       { label: "Copy song name", icon: "edit", run: () => navigator.clipboard?.writeText(`${t.title} — ${artistsOf(t).join(", ")}`).then(() => toast("Copied")) },
     ] : []),
     ...(ids.every((id) => byId.get(id)?.imported) ? ["-", { label: ids.length > 1 ? `Remove ${ids.length} imported songs` : "Remove from library", icon: "trash", danger: true, run: () => removeImported(ids) }] : []),
+    ...(isAdmin() && ids.every((id) => !byId.get(id)?.imported && !byId.get(id)?.device) ? ["-", { label: ids.length > 1 ? `Remove ${ids.length} songs for everyone` : "Remove song for everyone", icon: "trash", danger: true, run: () => hideForEveryone(ids) }] : []),
   ].filter(Boolean);
   const head = `<div class="sheet-head"><img src="${trackArt(t).url}" alt=""><div><b>${esc(ids.length > 1 ? `${ids.length} songs` : t.title)}</b><small>${esc(ids.length > 1 ? "Selected" : artistsOf(t).join(", "))}</small></div></div><div class="msep"></div>`;
   openMenu(x, y, items, head);
@@ -1676,7 +1701,250 @@ function collMenu(key, x, y) {
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
   if (c.type === "album") items.push("-", { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(c.owner)}`) });
+  const rm = [];
+  if ((c.type === "album" || c.type === "artist") && libraryItems().some((it) => it.key === key)) {
+    rm.push({ label: "Remove from Your Library", icon: "trash", run: () => removeFromLibrary(key) });
+  }
+  if (S.recents.some((r) => r.key === key)) {
+    rm.push({ label: "Remove from recently played", icon: "trash", run: () => { S.recents = S.recents.filter((r) => r.key !== key); save(); refreshAll(); toast("Removed from recently played"); } });
+  }
+  if (key === "liked" && ids.length) {
+    rm.push({ label: "Clear Liked Songs", icon: "trash", danger: true, run: () => confirmModal("Clear Liked Songs?", `This removes all <b>${ids.length}</b> songs from your Liked Songs.`, "Clear", () => { S.liked = []; save(); refreshAll(); toast("Liked Songs cleared"); }) });
+  }
+  if (ids.some(isDownloaded)) rm.push({ label: "Remove download", icon: "trash", run: () => removeDownloads(ids.filter(isDownloaded)) });
+  if (rm.length) items.push("-", ...rm);
   openMenu(x, y, items, `<div class="sheet-head"><img src="${c.art.url}" alt="" style="${c.type === "artist" ? "border-radius:50%" : ""}"><div><b>${esc(c.name)}</b><small>${esc(c.sub || c.kind)}</small></div></div><div class="msep"></div>`);
+}
+
+/* ------------------------------------------------------------------ removing things */
+/** Take an album or artist out of Your Library; it comes back if you play or like something from it. */
+function removeFromLibrary(key) {
+  S.libRemoved = { ...(S.libRemoved || {}), [key]: new Date().toISOString() };
+  S.recents = S.recents.filter((r) => r.key !== key);
+  save();
+  refreshAll();
+  toast("Removed from Your Library");
+}
+
+/** Admin only: take songs off Nocturne for everyone (they can be put back from the account page). */
+function hideForEveryone(ids) {
+  if (!isAdmin()) return toast("Only the admin can remove songs");
+  const names = ids.map((id) => byId.get(id)?.title).filter(Boolean);
+  confirmModal(ids.length > 1 ? `Remove ${ids.length} songs for everyone?` : "Remove this song for everyone?",
+    `<b>${esc(names.slice(0, 3).join(", "))}${names.length > 3 ? "…" : ""}</b> will disappear from Nocturne for every listener. You can put ${ids.length > 1 ? "them" : "it"} back from your account page.`,
+    "Remove", async () => {
+      try {
+        for (const id of ids) await account.hideSong(catalog, id);
+        applyHidden();
+        refreshAll();
+        toast(ids.length > 1 ? "Songs removed" : "Song removed");
+      } catch (e) { toast(e.message); }
+    });
+}
+
+/** Drop songs the admin removed from what this device shows (and keep them aside for the admin's list). */
+function applyHidden() {
+  const hide = new Set(catalog.hidden || []);
+  const all = [...tracks, ...hiddenTracks];
+  tracks = all.filter((t) => !hide.has(t.id));
+  hiddenTracks = all.filter((t) => hide.has(t.id));
+  byId.clear();
+  tracks.forEach((t) => byId.set(t.id, t));
+  if (Q.current && hide.has(Q.current)) { if (!engine.paused) engine.pause(); }
+  Q.userQueue = Q.userQueue.filter((id) => !hide.has(id));
+}
+
+/* ------------------------------------------------------------------ account */
+function applySynced(data) {
+  if (!data) return;
+  const d = store.defaults();
+  for (const k of account.SYNCED) {
+    if (k === "settings") continue;
+    S[k] = data[k] ?? d[k];
+  }
+  S.settings = { ...S.settings, ...(data.settings || {}) };
+  lastSynced = JSON.stringify(account.pick(S));
+  store.save(S);
+  const st = S.settings;
+  engine.setSoundCheck(st.soundCheck);
+  engine.setSpeed(st.speed);
+  engine.setEQ(st.eqGains, st.eqEnabled);
+  engine.crossfadeSeconds = st.crossfade;
+  engine.setPitch(st.pitch);
+  engine.setReverb(st.reverb);
+  applyAccent();
+  applyGlass();
+}
+
+function setUserName() {
+  const u = account.currentUser();
+  USER = u ? u.username : ui.defaultUser || "You";
+}
+
+/** Sign-in state, the shared catalog and your synced library, brought up to date. */
+async function syncAccount({ quiet = true } = {}) {
+  const before = JSON.stringify([catalog.hidden, Object.keys(catalog.lyrics || {}).length]);
+  catalog = await account.catalog();
+  if (JSON.stringify([catalog.hidden, Object.keys(catalog.lyrics || {}).length]) !== before) applyHidden();
+  if (account.signedIn()) {
+    await account.refresh();
+    if (account.signedIn()) {
+      try {
+        const data = await account.pull(account.pick(S));
+        if (data) applySynced(data);
+        else lastSynced = JSON.stringify(account.pick(S));
+      } catch (e) { if (!quiet) toast(e.message); }
+    }
+  }
+  setUserName();
+  refreshAll();
+  renderTop();
+  if (ui.fullOpen) renderFullSide();
+}
+
+function accountModal() {
+  const u = account.currentUser();
+  if (!u) return signInModal();
+  const st = S.settings;
+  const hiddenList = isAdmin() ? hiddenTracks : [];
+  const edits = Object.keys(catalog.lyrics || {}).length;
+  const m = modal(`<div class="modal-head"><h2>Account</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
+    <div class="acct-card"><span class="avatar big">${avatarInner()}</span><div><b>${esc(u.username)}</b>${u.admin ? '<span class="badge">Admin</span>' : ""}<small>${account.isDirty() ? "Saving your library…" : "Your library is saved to your account"}</small></div></div>
+    <div class="row"><div class="lbl"><b>Sound &amp; playback</b><small>Crossfade, EQ, sleep timer, look</small></div><button class="pill-btn ghost" data-a="settings">Open ${icon("chevRight")}</button></div>
+    <div class="row"><div class="lbl"><b>Password</b></div><button class="pill-btn ghost" data-a="password">Change</button></div>
+    <div class="row"><div class="lbl"><b>Sign out</b><small>Your library stays in your account</small></div><button class="pill-btn ghost" data-a="signout">Sign out</button></div>
+    ${u.admin ? `<h3>Admin</h3>
+    <div class="row"><div class="lbl"><b>Lyrics you've changed</b><small>${edits ? plural(edits, "song") + " use your edited lyrics" : "None yet. Use Edit lyrics on any song"}</small></div></div>
+    <div class="row"><div class="lbl"><b>Removed songs</b><small>${hiddenList.length ? "Hidden from everyone" : "None"}</small></div></div>
+    ${hiddenList.map((t) => `<div class="row sub"><div class="lbl"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><button class="pill-btn ghost" data-unhide="${esc(t.id)}">Put back</button></div>`).join("")}` : ""}
+    <h3>Remove</h3>
+    <div class="row"><div class="lbl"><b>Listening history</b><small>Play counts and recently played</small></div><button class="pill-btn ghost danger" data-a="clear-history">Clear</button></div>
+    <div class="row"><div class="lbl"><b>Liked Songs</b><small>${plural(S.liked.length, "song")}</small></div><button class="pill-btn ghost danger" data-a="clear-liked" ${S.liked.length ? "" : "disabled"}>Clear</button></div>
+    <div class="row"><div class="lbl"><b>Playlists</b><small>${plural(S.playlists.length, "playlist")}</small></div><button class="pill-btn ghost danger" data-a="clear-playlists" ${S.playlists.length ? "" : "disabled"}>Delete all</button></div>
+    <div class="row"><div class="lbl"><b>Downloads</b><small>${plural(S.downloads.length, "song")} on this device</small></div><button class="pill-btn ghost danger" data-a="clear-downloads" ${S.downloads.length ? "" : "disabled"}>Remove all</button></div>
+    <div class="row"><div class="lbl"><b>Settings</b><small>Sound, EQ, effects and look back to default</small></div><button class="pill-btn ghost danger" data-a="reset-settings">Reset</button></div>
+    <div class="row"><div class="lbl"><b>Delete account</b><small>Removes your account and everything saved in it</small></div><button class="pill-btn ghost danger" data-a="delete">Delete</button></div>`, { wide: true });
+  const el = m.el;
+  const ask = (title, text, btn, fn) => { m.close(); confirmModal(title, text, btn, fn); };
+  el.addEventListener("click", async (e) => {
+    const un = e.target.closest("[data-unhide]");
+    if (un) {
+      try { await account.unhideSong(catalog, un.dataset.unhide); applyHidden(); refreshAll(); toast("Song is back"); m.close(); accountModal(); }
+      catch (err) { toast(err.message); }
+      return;
+    }
+    const b = e.target.closest("[data-a]");
+    if (!b) return;
+    switch (b.dataset.a) {
+      case "settings": m.close(); settingsModal(); return;
+      case "password": m.close(); passwordModal(); return;
+      case "signout":
+        await account.signOut();
+        m.close();
+        setUserName();
+        refreshAll();
+        renderTop();
+        if (ui.fullOpen) renderFullSide();
+        toast("Signed out");
+        return;
+      case "clear-history":
+        return ask("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; save(); refreshAll(); toast("History cleared"); });
+      case "clear-liked":
+        return ask("Clear Liked Songs?", `This removes all <b>${S.liked.length}</b> songs from your Liked Songs.`, "Clear", () => { S.liked = []; save(); refreshAll(); toast("Liked Songs cleared"); });
+      case "clear-playlists":
+        return ask("Delete all playlists?", `This deletes <b>${plural(S.playlists.length, "playlist")}</b>.`, "Delete", () => { S.recents = S.recents.filter((r) => !r.key.startsWith("playlist:")); S.playlists = []; save(); go("#/"); refreshAll(); toast("Playlists deleted"); });
+      case "clear-downloads":
+        return ask("Remove all downloads?", "Downloaded songs will stream again instead.", "Remove", () => removeDownloads(S.downloads.slice()));
+      case "reset-settings":
+        return ask("Reset settings?", "Sound, EQ, effects and look go back to how they started.", "Reset", () => {
+          const keep = { volume: S.settings.volume };
+          applySynced({ ...account.pick(S), settings: { ...store.defaults().settings, ...keep } });
+          save();
+          refreshAll();
+          toast("Settings reset");
+        });
+      case "delete": m.close(); deleteAccountModal(); return;
+    }
+  });
+}
+
+function signInModal(mode = "in") {
+  if (!account.hasServer()) return toast("Accounts need the internet. Check your connection");
+  const up = mode === "up";
+  const m = modal(`<div class="modal-head"><h2>${up ? "Create account" : "Sign in"}</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
+    <p class="hint">${up ? "Your likes, playlists and history are saved to your account and follow you to every device." : "Sign in to get your likes, playlists and history on this device."}</p>
+    <form class="acct-form" autocomplete="on">
+      <label>Username<input class="field" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20"></label>
+      <label>Password<input class="field" name="password" type="password" autocomplete="${up ? "new-password" : "current-password"}" required minlength="${up ? 8 : 1}"></label>
+      ${up ? `<label class="code-row" hidden>Setup code<input class="field" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false"><small>This username is reserved. Enter the setup code you were given.</small></label>` : ""}
+      <p class="form-err" role="alert"></p>
+      <button class="btn accent wide" type="submit">${up ? "Create account" : "Sign in"}</button>
+    </form>
+    <p class="hint center">${up ? 'Have an account? <a href="#" data-sw="in">Sign in</a>' : 'New here? <a href="#" data-sw="up">Create an account</a>'}</p>`);
+  const el = m.el, form = $("form", el), err = $(".form-err", el);
+  $$("input", el).forEach((i) => i.addEventListener("keydown", (e) => e.stopPropagation()));
+  const name = form.elements.username;
+  if (up) name.addEventListener("input", () => { $(".code-row", el).hidden = name.value.trim().toLowerCase() !== account.ADMIN; });
+  setTimeout(() => name.focus(), 50);
+  $("[data-sw]", el).addEventListener("click", (e) => { e.preventDefault(); m.close(); signInModal(e.target.dataset.sw); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    err.textContent = "";
+    const btn = $("button[type=submit]", form);
+    btn.disabled = true;
+    const u = name.value.trim(), p = form.elements.password.value;
+    try {
+      if (up) await account.signUp(u, p, form.elements.code?.value);
+      else await account.signIn(u, p);
+      m.close();
+      toast(up ? `Welcome, ${account.currentUser().username}` : `Signed in as ${account.currentUser().username}`);
+      await syncAccount({ quiet: false });
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.disabled = false;
+    }
+  });
+}
+
+function passwordModal() {
+  const m = modal(`<div class="modal-head"><h2>Change password</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
+    <form class="acct-form">
+      <label>Current password<input class="field" name="old" type="password" autocomplete="current-password" required></label>
+      <label>New password<input class="field" name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+      <p class="form-err" role="alert"></p>
+      <button class="btn accent wide" type="submit">Change password</button>
+    </form>
+    <p class="hint">Other devices will be signed out.</p>`);
+  const form = $("form", m.el), err = $(".form-err", m.el);
+  $$("input", m.el).forEach((i) => i.addEventListener("keydown", (e) => e.stopPropagation()));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await account.changePassword(form.elements.old.value, form.elements.password.value); m.close(); toast("Password changed"); }
+    catch (ex) { err.textContent = ex.message; }
+  });
+}
+
+function deleteAccountModal() {
+  const m = modal(`<div class="modal-head"><h2>Delete account</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
+    <p class="hint">This permanently deletes <b>${esc(account.currentUser().username)}</b> and the library saved in it. What's on this device stays here.</p>
+    <form class="acct-form">
+      <label>Password<input class="field" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="form-err" role="alert"></p>
+      <button class="btn danger wide" type="submit">Delete my account</button>
+    </form>`);
+  const form = $("form", m.el), err = $(".form-err", m.el);
+  $$("input", m.el).forEach((i) => i.addEventListener("keydown", (e) => e.stopPropagation()));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await account.deleteAccount(form.elements.password.value);
+      m.close();
+      setUserName();
+      refreshAll();
+      renderTop();
+      toast("Account deleted");
+    } catch (ex) { err.textContent = ex.message; }
+  });
 }
 
 /* ------------------------------------------------------------------ modals */
@@ -1714,15 +1982,30 @@ function showCredits(t) {
     ${rows.map(([k, v]) => `<div class="row" style="border-bottom:1px solid var(--line)"><div class="lbl"><small>${k}</small><b>${esc(v)}</b></div></div>`).join("")}`);
 }
 
+/** Admin only: save lyrics for everyone. Returns true when saved. */
+async function saveLyrics(id, text) {
+  if (!isAdmin()) { toast("Only the admin can change lyrics"); return false; }
+  try {
+    await account.setLyrics(catalog, id, text);
+    ui.lyFix = null;
+    if (ui.fullOpen) renderFullSide();
+    return true;
+  } catch (e) {
+    toast(e.message);
+    return false;
+  }
+}
+
 function editLyrics(id) {
   const t = byId.get(id);
   if (!t) return;
+  if (!isAdmin()) return toast("Only the admin can change lyrics");
   const m = modal(`<div class="modal-head"><h2>Lyrics · ${esc(t.name)}</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
     <p class="hint">Paste plain lyrics (one line per row) or synced LRC like <code>[01:02.50] a line</code>. Then use <b>Tap to sync</b> to time each line while the song plays.</p>
     <textarea class="field" id="ly-text" spellcheck="false" placeholder="Paste lyrics here…">${esc(lyricsFor(byId.get(id)) || "")}</textarea>
     <div id="sync-ui" style="display:none"></div>
     <div class="modal-foot">
-      <span class="left"><label style="cursor:pointer;text-decoration:underline">Import .lrc<input type="file" accept=".lrc,.txt,text/plain" hidden id="ly-file"></label></span>
+      <span class="left"><label style="cursor:pointer;text-decoration:underline">Import .lrc<input type="file" accept=".lrc,.txt,text/plain" hidden id="ly-file"></label>${catalog.lyrics?.[id] != null && t.lyrics ? ` · <a href="#" id="ly-reset" style="color:inherit" onclick="return false">Back to original</a>` : ""}</span>
       <button class="btn outline" id="ly-sync">${icon("sync")} Tap to sync</button>
       <button class="btn plain" data-close>Cancel</button>
       <button class="btn accent" id="ly-save">Save</button>
@@ -1733,13 +2016,18 @@ function editLyrics(id) {
     const f = e.target.files[0];
     if (f) ta.value = await f.text();
   });
-  $("#ly-save", m.el).onclick = () => {
+  $("#ly-save", m.el).onclick = async () => {
     const v = ta.value.trim();
-    if (v) S.lyrics[id] = v; else delete S.lyrics[id];
-    save();
-    m.close();
-    toast(v ? "Lyrics saved" : "Lyrics removed");
-    if (ui.fullOpen) renderFullSide();
+    const btn = $("#ly-save", m.el);
+    btn.disabled = true;
+    // an empty box removes the lyrics for everyone (an empty override hides the built-in ones too)
+    if (await saveLyrics(id, v)) { m.close(); toast(v ? "Lyrics saved for everyone" : "Lyrics removed"); }
+    else btn.disabled = false;
+  };
+  const reset = $("#ly-reset", m.el);
+  if (reset) reset.onclick = async () => {
+    try { await account.resetLyrics(catalog, id); m.close(); toast("Back to the original lyrics"); if (ui.fullOpen) renderFullSide(); }
+    catch (e) { toast(e.message); }
   };
   // ---- tap-to-sync
   let lines = [], stamps = [], syncing = false;
@@ -2040,7 +2328,8 @@ document.addEventListener("click", (e) => {
       case "tab": go(a.dataset.href); return;
       case "fwd": history.forward(); return;
       case "home": go("#/"); return;
-      case "import": $("#file-input").click(); return;
+      case "import": if (isAdmin()) $("#file-input").click(); else toast("Only the admin can add songs"); return;
+      case "account": accountModal(); return;
       case "settings": settingsModal(); return;
       case "keys": keysModal(); return;
       case "toggle": engine.toggle(); return;
@@ -2068,7 +2357,7 @@ document.addEventListener("click", (e) => {
       case "fs-hide-ui": setFsHideUI(!ui.fsHideUI); return;
       case "fs-native": document.fullscreenElement ? document.exitFullscreen() : $("#full").requestFullscreen?.(); setTimeout(renderFull, 200); return;
       case "edit-lyrics": editLyrics(a.dataset.tid); return;
-      case "ly-fix": ui.lyFix = a.dataset.tid; renderFullSide(); return;
+      case "ly-fix": if (!isAdmin()) return toast("Only the admin can change lyrics"); ui.lyFix = a.dataset.tid; renderFullSide(); return;
       case "like": toggleLike(a.dataset.tid); return;
       case "like-all": { const c = coll(a.dataset.ctx); toggleLike(c.ids); return; }
       case "play-ctx": {
@@ -2095,7 +2384,7 @@ document.addEventListener("click", (e) => {
       case "create-menu":
         openMenu(r.left, r.bottom + 6, [
           { label: "Playlist", icon: "note", run: () => { const p = createPlaylist(); refreshAll(); go(`#/playlist/${p.id}`); setTimeout(() => { const h = $(".hero h1"); h?.focus(); document.getSelection().selectAllChildren(h); }, 60); } },
-          { label: "Import music files", icon: "upload", run: () => $("#file-input").click() },
+          ...(isAdmin() ? [{ label: "Import music files", icon: "upload", run: () => $("#file-input").click() }] : []),
         ]);
         return;
       case "new-playlist": { const p = createPlaylist(); refreshAll(); go(`#/playlist/${p.id}`); return; }
@@ -2227,7 +2516,7 @@ document.addEventListener("dragstart", (e) => {
 document.addEventListener("dragend", () => { dragIds = null; $$(".drop-target, .drag-over").forEach((x) => x.classList.remove("drop-target", "drag-over")); });
 let dropDepth = 0;
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
-document.addEventListener("dragenter", (e) => { if (hasFiles(e)) { dropDepth++; $("#drop").classList.add("show"); } });
+document.addEventListener("dragenter", (e) => { if (hasFiles(e) && isAdmin()) { dropDepth++; $("#drop").classList.add("show"); } });
 document.addEventListener("dragleave", (e) => { if (hasFiles(e) && --dropDepth <= 0) { dropDepth = 0; $("#drop").classList.remove("show"); } });
 document.addEventListener("dragover", (e) => {
   if (hasFiles(e)) { e.preventDefault(); return; }
@@ -2243,7 +2532,8 @@ document.addEventListener("drop", (e) => {
     e.preventDefault();
     dropDepth = 0;
     $("#drop").classList.remove("show");
-    importFiles(e.dataTransfer.files);
+    if (isAdmin()) importFiles(e.dataTransfer.files);
+    else toast("Only the admin can add songs");
     return;
   }
   if (!dragIds) return;
@@ -2269,7 +2559,7 @@ document.addEventListener("drop", (e) => {
     renderView(false);
   }
 });
-$("#file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
+$("#file-input").addEventListener("change", (e) => { if (isAdmin()) importFiles(e.target.files); e.target.value = ""; });
 
 /* ------------------------------------------------------------------ phone chrome */
 const TABS = ["home", "new", "radio", "library", "search"];
@@ -3160,6 +3450,7 @@ async function boot() {
     if (res.ok) lib = await res.json();
   } catch { /* opened without the server: imports still work */ }
   if (lib.remote) lib = await remoteLibrary(lib);
+  account.setBase(lib.api || "");
   tracks = lib.tracks.slice();
   artistPics = lib.artists || {};
   albumPics = lib.albums || {};
@@ -3172,6 +3463,9 @@ async function boot() {
   lib.tracks.forEach((t) => (counts[t.artist] = (counts[t.artist] || 0) + 1));
   USER = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || "You";
   if (android && !lib.tracks.length) USER = "You";
+  ui.defaultUser = USER;
+  setUserName();
+  applyHidden(); // from the last catalog this device saw; refreshed from the server below
 
   history.replaceState({ d: 1 }, "");
   navDepth = navMax = 1;
@@ -3188,6 +3482,8 @@ async function boot() {
   refreshControls();
   refreshTime();
   if (!tracks.length && !android) toast("No library.json found — drag in some music to get started");
+  // accounts and the shared catalog load after the player is up, so startup isn't held back
+  if (account.hasServer()) syncAccount();
 }
 
 // The streaming app ships with a copy of the song list; the live one online wins when it can be reached.
