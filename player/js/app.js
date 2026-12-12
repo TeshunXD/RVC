@@ -114,7 +114,14 @@ function albumArt(name) {
   return cover("album:" + name, { title, subtitle: t?.artist });
 }
 const trackArt = (t) => (t.pic ? t.pic : albumArt(t.album));
-const artistArt = (name) => cover("artist:" + name, {});
+let artistPics = {};
+const artistArt = (name) => {
+  const p = artistPics[name];
+  if (!p) return cover("artist:" + name, {});
+  const rgb = p.rgb || [80, 80, 80];
+  return { url: p.image, rgb, color: `rgb(${rgb.join(",")})` };
+};
+const avatarInner = () => artistPics[USER] ? `<img src="${artistPics[USER].image}" alt="">` : `<span>${esc(USER[0]?.toUpperCase() || "Y")}</span>`;
 const likedArt = () => cover("liked", { kind: "liked", hue: hexHue(S.settings.accent) });
 const MIXES = {
   onrepeat: { name: "On Repeat", desc: "The songs you can't stop playing." },
@@ -464,7 +471,7 @@ function renderTop() {
         <button class="pill-btn ghost" data-act="import">${icon("upload")} Import music</button>
         <button class="round" data-act="settings" title="Sound &amp; playback">${icon("sliders")}</button>
         <button class="round" data-act="keys" title="Keyboard shortcuts">${icon("keyboard")}</button>
-        <button class="avatar" title="${esc(USER)}"><span>${esc(USER[0]?.toUpperCase() || "Y")}</span></button>
+        <button class="avatar" title="${esc(USER)}">${avatarInner()}</button>
       </div>`;
     const input = $("#q", el);
     input.addEventListener("input", () => {
@@ -538,7 +545,7 @@ function renderLibraryInto(el, page = false) {
   const scroll = $(".lib-list", el)?.scrollTop || 0;
   el.innerHTML = `
     ${page ? `<div class="lib-head m-lib-head">
-      <div class="lib-title"><button class="avatar-sm" data-act="settings" title="Sound &amp; playback">${esc(USER[0]?.toUpperCase() || "Y")}</button><span>Your Library</span></div>
+      <div class="lib-title"><button class="avatar-sm" data-act="settings" title="Sound &amp; playback">${avatarInner()}</button><span>Your Library</span></div>
       <div class="actions" style="display:flex;gap:4px">
         <button class="icon-btn" data-act="lib-search" title="Search in Your Library">${icon("search")}</button>
         <button class="icon-btn" data-act="create-menu" title="Create">${icon("plus")}</button>
@@ -658,7 +665,7 @@ function viewHome() {
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
   return `<div class="page-bg"></div><div class="view-pad">
     ${tracks.length ? "" : deviceCard()}
-    <div class="home-head"><button class="avatar-sm m-only" data-act="settings" title="Sound &amp; playback">${esc(USER[0]?.toUpperCase() || "Y")}</button><h1 class="greet">${greet}</h1></div>
+    <div class="home-head"><button class="avatar-sm m-only" data-act="settings" title="Sound &amp; playback">${avatarInner()}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
     ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })))}
@@ -2880,6 +2887,7 @@ async function boot() {
   } catch { /* opened without the server: imports still work */ }
   if (lib.remote) lib = await remoteLibrary(lib);
   tracks = lib.tracks.slice();
+  artistPics = lib.artists || {};
   for (const rec of await store.allImported()) tracks.push(await trackFromImported(rec));
   tracks.forEach((t) => byId.set(t.id, t));
   await loadDeviceTracks();
@@ -2921,6 +2929,7 @@ async function remoteLibrary(local) {
       t.src = abs(t.src);
       t.lossless = abs(t.lossless);
     }
+    for (const a of Object.values(lib.artists || {})) a.image = abs(a.image);
     return { ...lib, remote: local.remote };
   } catch {
     return local;

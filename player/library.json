@@ -1416,5 +1416,15 @@
    "added": "2026-12-11T21:54:36+00:00",
    "comment": null
   }
- ]
+ ],
+ "artists": {
+  "teshun": {
+   "image": "artists/teshun.jpg",
+   "rgb": [
+    75,
+    48,
+    43
+   ]
+  }
+ }
 }

@@ -56,6 +56,18 @@ def peaks(path):
     return [round(v / top, 3) for v in out]
 
 
+def artist_photos():
+    """player/artists/<Artist Name>.jpg|png becomes that artist's picture (and the avatar for "you")."""
+    out = {}
+    for img in sorted((Path(__file__).resolve().parent / "artists").glob("*")):
+        if img.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            continue
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(img), "-vf", "scale=1:1:flags=area",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+        out[img.stem] = {"image": "artists/" + img.name, "rgb": list(raw[:3])}
+    return out
+
+
 def added(path):
     out = subprocess.run(
         ["git", "log", "--follow", "--diff-filter=A", "--format=%aI", "--",
@@ -89,7 +101,7 @@ def main():
             "comment": tags.get("comment"),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
-    OUT.write_text(json.dumps({"tracks": tracks}, indent=1))
+    OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos()}, indent=1))
     print(f"wrote {OUT.relative_to(ROOT)} with {len(tracks)} tracks")
 
 
