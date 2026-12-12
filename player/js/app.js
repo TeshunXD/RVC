@@ -451,7 +451,7 @@ function renderTop() {
   if (!el.dataset.built) {
     el.dataset.built = 1;
     el.innerHTML = `
-      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18V6l12 12V6"/></svg></span><b>${APP_NAME}</b></div>
+      <button class="brand" data-act="home" title="Home"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18V6l12 12V6"/></svg></span><b>${APP_NAME}</b></button>
       <div class="nav-arrows">
         <button class="round" data-act="back" title="Go back">${icon("chevLeft")}</button>
         <button class="round" data-act="fwd" title="Go forward">${icon("chevRight")}</button>

@@ -150,6 +150,15 @@ img { display: block; }
 .side-collapsed #sidebar .lib-title span:not(.ic), .side-collapsed #sidebar .lib-head .actions,
 .side-collapsed #sidebar .chips, .side-collapsed #sidebar .lib-tools, .side-collapsed #sidebar .lib-item .meta, .side-collapsed #sidebar .lib-item .spk { display: none; }
 .side-collapsed #sidebar .lib-item { justify-content: center; }
+.side-collapsed #sidebar .lib-head .actions, .side-collapsed #sidebar .lib-empty { display: none !important; }
+.side-collapsed #sidebar .lib-head { padding: 16px 0 10px; }
+.side-collapsed #sidebar .lib-title { width: 44px; height: 44px; justify-content: center; border-radius: 12px; }
+.side-collapsed #sidebar .lib-title:hover { background: #ffffff14; }
+.side-collapsed #sidebar .lib-list { padding: 4px 0 10px; scrollbar-width: none; }
+.side-collapsed #sidebar .lib-list::-webkit-scrollbar { display: none; }
+.side-collapsed #sidebar .lib-item { padding: 6px 0; margin: 0 8px; }
+button.brand { color: inherit; cursor: pointer; border-radius: 10px; }
+button.brand:hover b { color: #fff; }
 .lib-empty { margin: 8px; padding: 20px; border-radius: 8px; background: var(--elev); }
 .lib-empty b { display: block; font-size: 16px; margin-bottom: 8px; }
 .lib-empty p { margin: 0 0 18px; font-size: 14px; }
@@ -608,6 +617,8 @@ kbd { background: #3e3e3e; border-radius: 4px; padding: 2px 7px; font: 600 12px 
 ::-webkit-scrollbar-thumb { background: #ffffff00; border: 3px solid transparent; background-clip: padding-box; border-radius: 6px; }
 *:hover::-webkit-scrollbar-thumb { background-color: #ffffff4d; }
 ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
 
 /* ============ Responsive ============ */
 @media (max-width: 1180px) { :root { --rightw: 300px; --side: 260px; } }
