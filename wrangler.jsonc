@@ -3,7 +3,7 @@
 // (FLAC masters stream from GitHub, since Cloudflare refuses files over 25 MiB).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "rvc",
+  "name": "nocturne",
   "compatibility_date": "2026-12-01",
   "build": { "command": "python3 player/build_site.py" },
   "assets": { "directory": "./site" }
