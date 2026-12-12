@@ -497,14 +497,12 @@ button.brand:hover b { color: #fff; }
   transition: color .4s, transform .4s, filter .4s, opacity .4s; filter: blur(var(--blur, 0px));
 }
 .ly:hover { color: #ffffffa6; filter: none; }
-.ly.on { color: #fff; transform: scale(1.03); filter: none; }
+.ly.on { color: #fff; filter: none; }
 .ly.done { color: #ffffff59; }
-.ly.gap { height: 0; margin: 0; opacity: 0; overflow: hidden; filter: none; transition: height .45s, margin .45s, opacity .35s; }
+.ly.gap { height: 0; margin: 0; opacity: 0; overflow: hidden; filter: none; }
 .ly.gap.on { height: 40px; margin: 0 0 22px; opacity: 1; transform: none; }
-.ly .dots { display: inline-flex; align-items: center; gap: 12px; height: 40px; transform-origin: left center; animation: ly-breathe 2.6s ease-in-out infinite; }
+.ly .dots { display: inline-flex; align-items: center; gap: 12px; height: 40px; }
 .ly .dots i { width: 15px; height: 15px; border-radius: 50%; background: #fff; opacity: .28; transition: opacity .25s; }
-@keyframes ly-breathe { 50% { transform: scale(1.14); } }
-@media (prefers-reduced-motion: reduce) { .ly .dots { animation: none; } }
 .lyrics.unsynced .ly { color: #fffffff0; cursor: default; filter: none; font-size: clamp(22px, 2.4vw, 32px); }
 .lyrics-empty { height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; }
 .lyrics-empty h3 { font-size: 40px; margin: 0; font-weight: 800; letter-spacing: -0.02em; }
