@@ -6,5 +6,7 @@
   "name": "nocturne",
   "compatibility_date": "2026-12-01",
   "build": { "command": "python3 player/build_site.py" },
-  "assets": { "directory": "./site" }
+  "main": "worker/index.js",
+  // only the music goes through the script (for seeking); everything else is served directly
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/Music/*"] }
 }
