@@ -26,6 +26,7 @@ export const defaults = () => ({
     libraryFilter: "all",
     librarySort: "recents",
     visualizer: true,
+    backdrop: true,
     pitch: 0,             // semitones
     reverb: 0,            // 0–1
     lyricsDelay: 0,       // seconds; negative shows lines earlier

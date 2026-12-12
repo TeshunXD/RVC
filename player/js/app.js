@@ -596,6 +596,7 @@ function setPageColor(color) {
 function playBtn(key, size = "") {
   return `<button class="play-fab ${size}" data-act="play-ctx" data-ctx="${esc(key)}" aria-label="Play">${icon(isCtxPlaying(key) ? "pause" : "play")}</button>`;
 }
+const titleSize = (s) => { const n = [...String(s)].length; return n <= 12 ? "t-xl" : n <= 22 ? "t-l" : n <= 36 ? "t-m" : "t-s"; };
 const isCtxPlaying = (key) => Q.ctxKey === key && !engine.paused;
 
 function card(c, { round = false, sub } = {}) {
@@ -646,8 +647,10 @@ function viewHome() {
   const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const cur = curTrack();
   setPageColor(cur ? trackArt(cur).color : albumArt(tracks[0]?.album || "").color);
-  const quickKeys = ["liked", ...S.recents.map((r) => r.key), ...allAlbums().map((a) => "album:" + a.name), ...S.playlists.map((p) => "playlist:" + p.id)];
-  const quick = [...new Set(quickKeys)].map(coll).filter(Boolean).slice(0, 8);
+  const quickKeys = ["liked", ...S.recents.map((r) => r.key), ...allAlbums().map((a) => "album:" + a.name), ...S.playlists.map((p) => "playlist:" + p.id),
+    ...Object.keys(MIXES).map((k) => "mix:" + k), ...allArtists().map((a) => "artist:" + a.name)];
+  let quick = [...new Set(quickKeys)].map(coll).filter((c) => c && (c.ids.length || c.type === "liked")).slice(0, 8);
+  if (quick.length > 4 && quick.length < 8) quick = quick.slice(0, 4);
   const recents = S.recents.map((r) => coll(r.key)).filter(Boolean).slice(0, 8);
   const albums = allAlbums().filter((a) => !a.single).map((a) => coll("album:" + a.name));
   const singles = allAlbums().filter((a) => a.single).map((a) => coll("album:" + a.name));
@@ -769,12 +772,15 @@ function viewCollection(key) {
   if (isMobile()) return mobileCollection(c, body);
   return `<div class="page-bg strong"></div>
     <div class="hero">
+      <div class="hero-bg" style="background-image:url(${c.art.url})"></div>
+      <div class="hero-card">
       <img class="art" src="${c.art.url}" alt="">
       <div class="info">
         <div class="kind">${c.kind}</div>
-        <h1 ${isPl ? 'contenteditable="true" data-edit="name" spellcheck="false"' : ""}>${esc(c.name)}</h1>
+        <h1 class="${titleSize(c.name)}" ${isPl ? 'contenteditable="true" data-edit="name" spellcheck="false"' : ""}>${esc(c.name)}</h1>
         ${descr}
         <div class="meta">${meta}</div>
+      </div>
       </div>
     </div>
     <div class="actions">
@@ -811,9 +817,12 @@ function viewArtist(name) {
   if (isMobile()) return mobileArtist(name, c);
   return `<div class="page-bg strong"></div>
     <div class="hero artist">
+      <div class="hero-bg" style="background-image:url(${c.art.url})"></div>
+      <div class="hero-card">
       <img class="art" src="${c.art.url}" alt="">
-      <div class="info"><div class="kind">${icon("checkCircle")} Artist in your library</div><h1>${esc(name)}</h1>
+      <div class="info"><div class="kind">${icon("checkCircle")} Artist in your library</div><h1 class="${titleSize(name)}">${esc(name)}</h1>
       <div class="meta"><span class="dim">${total.toLocaleString()} plays by you · ${plural(c.ids.length, "song")}</span></div></div>
+      </div>
     </div>
     <div class="actions">${playBtn(c.key, "lg")}<button class="icon-btn ${Q.shuffle ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" title="Shuffle play">${icon("shuffle")}</button><button class="icon-btn" data-act="coll-menu" data-ctx="${esc(c.key)}">${icon("more")}</button></div>
     <div class="tracks" style="padding-bottom:16px"><div class="shelf-head"><h2>Popular</h2></div></div>
@@ -1033,7 +1042,7 @@ function buildBar() {
 function refreshBarTrack() {
   const t = curTrack();
   const np = $("#bar .np");
-  $("#bar").classList.toggle("empty", !t);
+  $("#bar").classList.toggle("idle", !t);
   $("#bar").classList.toggle("glass", isMobile());
   $("#app").classList.toggle("has-track", !!t);
   if (!t) { np.innerHTML = ""; return; }
@@ -1608,6 +1617,7 @@ function settingsModal() {
     <div class="row"><div class="lbl"><b>Lossless audio</b><small>Stream the FLAC master when one exists</small></div><button class="switch ${st.lossless ? "on" : ""}" data-sw="lossless"></button></div>
     <div class="row"><div class="lbl"><b>Playback speed</b><small>Pitch is preserved</small></div><div class="seg" data-seg="speed">${[0.75, 1, 1.25, 1.5].map((v) => `<button class="${st.speed === v ? "on" : ""}" data-v="${v}">${v}×</button>`).join("")}</div></div>
     <div class="row"><div class="lbl"><b>Sleep timer</b><small>${ui.sleepAt ? "Stops at " + new Date(ui.sleepAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ui.sleepEndOfTrack ? "Stops when this song ends" : "Off"}</small></div><div class="seg" data-seg="sleep">${[["off", "Off"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["end", "End of song"]].map(([v, l]) => `<button data-v="${v}" class="${(v === "off" && !ui.sleepAt && !ui.sleepEndOfTrack) || (v === "end" && ui.sleepEndOfTrack) ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <div class="row"><div class="lbl"><b>Artwork backdrop</b><small>Blur the playing song's artwork behind the whole app</small></div><button class="switch ${st.backdrop !== false ? "on" : ""}" data-sw="backdrop"></button></div>
     <div class="row"><div class="lbl"><b>Visualizer</b><small>Spectrum bars in the full-screen player</small></div><button class="switch ${st.visualizer ? "on" : ""}" data-sw="visualizer"></button></div>
     <div class="row"><div class="lbl"><b>Accent colour</b></div><div class="swatches">${["#fa2d48", "#1ed760", "#ff9f0a", "#bf5af2", "#0a84ff", "#ffd60a", "#ffffff"].map((c) => `<button class="swatch ${st.accent === c ? "on" : ""}" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join("")}</div></div>
     <div class="row"><div class="lbl"><b>Liquid glass</b><small>Material, frost, tint and refraction</small></div><button class="pill-btn ghost" data-act="glass">Customize ${icon("chevRight")}</button></div>
@@ -1646,6 +1656,7 @@ function settingsModal() {
     if (k === "lossless") { engine.setLossless(st[k]); refreshAll(); }
     if (k === "eqEnabled") { engine.setEQ(null, st[k]); $(".eq", el).classList.toggle("off", !st[k]); curve(); refreshControls(); }
     if (k === "visualizer" && ui.fullOpen) renderFull();
+    if (k === "backdrop") { S.settings.backdrop = st[k]; setBackdrop(); }
     save();
   }));
   $$("[data-seg]", el).forEach((seg) => seg.addEventListener("click", (e) => {
@@ -2146,6 +2157,7 @@ window.addEventListener("resize", () => {
 
 /* ------------------------------------------------------------------ engine events */
 engine.addEventListener("trackchange", () => {
+  setBackdrop();
   refreshBarTrack();
   renderRight();
   syncPlaying();
@@ -2821,6 +2833,22 @@ function infoPanel(t) {
     <button class="fx-more" data-act="credits" data-tid="${t.id}">${icon("note")} Song credits</button></div>`;
 }
 
+/** The blurred artwork behind the whole desktop app. */
+function setBackdrop() {
+  const el = $("#backdrop");
+  if (!el) return;
+  const t = curTrack();
+  const url = S.settings.backdrop !== false && t ? trackArt(t).url : "";
+  if (el.dataset.url === url) return;
+  el.dataset.url = url;
+  const layers = $$(".bd", el);
+  const next = layers.find((l) => !l.classList.contains("on")) || layers[0];
+  next.style.backgroundImage = url ? `url(${url})` : "none";
+  layers.forEach((l) => l.classList.toggle("on", l === next));
+  document.documentElement.classList.toggle("has-backdrop", !!url);
+  if (t) document.documentElement.style.setProperty("--np-tint", trackArt(t).color);
+}
+
 function applyAccent() {
   document.documentElement.style.setProperty("--accent", S.settings.accent);
 }
@@ -2864,6 +2892,7 @@ async function boot() {
   renderTop();
   renderSidebar();
   restoreSession();
+  setBackdrop();
   renderView();
   renderRight();
   refreshBarTrack();
