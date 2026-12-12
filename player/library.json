@@ -2150,6 +2150,14 @@
   }
  ],
  "artists": {
+  "Pekoliaego": {
+   "image": "artists/Pekoliaego.jpg",
+   "rgb": [
+    162,
+    175,
+    195
+   ]
+  },
   "Slicer": {
    "image": "artists/Slicer.jpg",
    "rgb": [
