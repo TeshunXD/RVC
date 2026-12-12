@@ -1272,16 +1272,73 @@ function renderFullSide() {
       <button class="btn" data-act="edit-lyrics" data-tid="${t.id}">Add lyrics</button></div>`;
     return;
   }
+  if (ui.lyFix === t.id) { side.innerHTML = lyricsFixer(t, ly); bindLyricsFixer(side, t, ly); return; }
   side.innerHTML = `<div class="lyrics ${ly.synced ? "" : "unsynced"}">${ly.lines.map((l, i) =>
     `<p class="ly ${l.text ? "" : "gap"}" data-i="${i}" ${l.t != null ? `data-t="${l.t}"` : ""}>${l.text ? esc(l.text) : "♪ ♪ ♪"}</p>`).join("")}
-    <p style="margin-top:40px"><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">${icon("edit")} Edit lyrics</button></p></div>
-    ${isMobile() ? `<div class="ly-side"><button class="gbtn glass sm" data-act="edit-lyrics" data-tid="${t.id}" aria-label="Edit lyrics">${icon("edit")}</button><button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
+    <p class="ly-tools"><button class="pill-btn ghost" data-act="ly-fix" data-tid="${t.id}">${icon("edit")} Fix lines</button><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">Edit all</button></p></div>
+    ${isMobile() ? `<div class="ly-side"><button class="gbtn glass sm" data-act="ly-fix" data-tid="${t.id}" aria-label="Fix lines">${icon("edit")}</button><button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
   const box = $(".lyrics", side);
   const mark = () => (ui.userScrolledLyrics = Date.now());
   box.addEventListener("wheel", mark, { passive: true });
   box.addEventListener("touchmove", mark, { passive: true });
   ui.lyricsParsed = ly;
   ui.lastLine = -2;
+}
+
+/* Fix lines: correct the words of any line in place, keeping its timing. */
+const lrcStamp = (t) => {
+  const m = Math.floor(t / 60), sec = t - m * 60;
+  return `[${String(m).padStart(2, "0")}:${sec.toFixed(2).padStart(5, "0")}]`;
+};
+function lyricsFixer(t, ly) {
+  return `<div class="ly-fix">
+    <div class="ly-fix-head"><b>Fix lines</b><small>Tap a line and type the right words. Timing stays the same. Tap a time to hear that line.</small></div>
+    <div class="ly-fix-list">${ly.lines.map((l, i) => `<div class="ly-fix-row" data-i="${i}">
+      ${l.t != null ? `<button class="ly-fix-t" data-seek="${l.t}">${fmt(l.t)}</button>` : ""}
+      <div class="ly-fix-text" contenteditable="plaintext-only" spellcheck="false" data-orig="${esc(l.text)}">${esc(l.text)}</div></div>`).join("")}</div>
+    <div class="ly-fix-bar"><button class="pill-btn ghost" data-fix="cancel">Cancel</button><button class="pill-btn ghost" data-fix="download">${icon("download")} .lrc</button><button class="pill-btn" data-fix="save">Save</button></div>
+  </div>`;
+}
+function bindLyricsFixer(side, t, ly) {
+  const box = $(".ly-fix", side);
+  const collect = () => $$(".ly-fix-text", box)
+    .map((el, i) => (ly.lines[i].t != null ? lrcStamp(ly.lines[i].t) : "") + el.textContent.replace(/\s+/g, " ").trim())
+    .join("\n");
+  box.addEventListener("input", (e) => {
+    const el = e.target.closest(".ly-fix-text");
+    if (el) el.classList.toggle("changed", el.textContent.trim() !== el.dataset.orig);
+  });
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.closest(".ly-fix-text")) {
+      e.preventDefault();
+      const next = e.target.closest(".ly-fix-row").nextElementSibling;
+      if (next) $(".ly-fix-text", next).focus();
+    }
+    e.stopPropagation(); // keep the player's keyboard shortcuts out of the way while typing
+  });
+  box.addEventListener("click", (e) => {
+    const seekB = e.target.closest("[data-seek]");
+    if (seekB) { engine.seek(+seekB.dataset.seek); if (engine.paused) engine.play(); return; }
+    const b = e.target.closest("[data-fix]");
+    if (!b) return;
+    const v = b.dataset.fix;
+    if (v === "download") {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([collect() + "\n"], { type: "text/plain" }));
+      a.download = `${t.title}.lrc`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      return;
+    }
+    if (v === "save") {
+      const n = $$(".ly-fix-text.changed", box).length;
+      S.lyrics[t.id] = collect();
+      save();
+      toast(n ? `Saved ${n} fixed line${n === 1 ? "" : "s"}` : "No changes");
+    }
+    ui.lyFix = null;
+    renderFullSide();
+  });
 }
 
 function refreshFullControls() {
@@ -1889,6 +1946,7 @@ document.addEventListener("click", (e) => {
       case "fs-viz": S.settings.visualizer = !S.settings.visualizer; save(); renderFull(); return;
       case "fs-native": document.fullscreenElement ? document.exitFullscreen() : $("#full").requestFullscreen?.(); setTimeout(renderFull, 200); return;
       case "edit-lyrics": editLyrics(a.dataset.tid); return;
+      case "ly-fix": ui.lyFix = a.dataset.tid; renderFullSide(); return;
       case "like": toggleLike(a.dataset.tid); return;
       case "like-all": { const c = coll(a.dataset.ctx); toggleLike(c.ids); return; }
       case "play-ctx": {

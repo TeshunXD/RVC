@@ -1406,3 +1406,23 @@ kbd { background: #3e3e3e; border-radius: 4px; padding: 2px 7px; font: 600 12px 
 .avatar-sm:has(img) { background: none; overflow: hidden; }
 .avatar-sm img { width: 100%; height: 100%; object-fit: cover; display: block; }
 @media (min-width: 761px) { .avatar img { width: 30px; height: 30px; } }
+
+/* lyrics: fix lines in place */
+.ly-tools { margin-top: 40px; display: flex; gap: 10px; flex-wrap: wrap; }
+.ly-fix { height: 100%; display: flex; flex-direction: column; padding: 84px 0 24px; min-height: 0; }
+.ly-fix-head { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.ly-fix-head b { font-size: 22px; font-weight: 800; }
+.ly-fix-head small { color: #ffffffa6; font-size: 13px; }
+.ly-fix-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 6px; }
+.ly-fix-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: start; }
+.ly-fix-t { font-size: 12px; color: #ffffffa6; font-variant-numeric: tabular-nums; padding: 11px 0; border-radius: 8px; text-align: left; }
+.ly-fix-t:hover { color: #fff; }
+.ly-fix-text { font-size: 17px; font-weight: 600; line-height: 1.35; padding: 9px 12px; border-radius: 10px; background: #ffffff12; outline: none; }
+.ly-fix-text:focus { background: #ffffff24; box-shadow: inset 0 0 0 1.5px #ffffff59; }
+.ly-fix-text.changed { box-shadow: inset 3px 0 0 var(--accent); }
+.ly-fix-bar { display: flex; gap: 10px; justify-content: flex-end; padding-top: 14px; }
+.ly-fix-bar .pill-btn:not(.ghost) { background: #fff; color: #000; }
+@media (max-width: 760px) {
+  .mfs-panel > .ly-fix { height: 100%; padding: 8px 0 12px; }
+  .ly-fix-text { font-size: 16px; }
+}
