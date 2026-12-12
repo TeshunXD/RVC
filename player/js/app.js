@@ -117,6 +117,8 @@ function albumArt(name) {
 }
 const trackArt = (t) => (t.pic ? t.pic : albumArt(t.album));
 let artistPics = {}, albumPics = {};
+// your own edits win over the .lrc that ships next to the song
+const lyricsFor = (t) => (t ? S.lyrics[t.id] ?? t.lyrics ?? "" : "");
 const artistArt = (name) => {
   const p = artistPics[name];
   if (!p) return cover("artist:" + name, {});
@@ -1264,7 +1266,7 @@ function renderFullSide() {
   if (ui.fullMode === "fx") { side.innerHTML = fxPanel(); bindFxPanel(side); return; }
   if (ui.fullMode === "info") { side.innerHTML = infoPanel(t); return; }
   if (ui.fullMode !== "lyrics") { side.innerHTML = ""; return; }
-  const ly = parseLyrics(S.lyrics[t.id]);
+  const ly = parseLyrics(lyricsFor(t));
   if (!ly) {
     side.innerHTML = `<div class="lyrics-empty"><h3>No lyrics yet</h3><p>Paste lyrics for <b>${esc(t.name)}</b>, then tap along while it plays to sync them line by line — or drop in an .lrc file.</p>
       <button class="btn" data-act="edit-lyrics" data-tid="${t.id}">Add lyrics</button></div>`;
@@ -1466,7 +1468,7 @@ function trackMenu(ids, x, y, { ctx } = {}) {
       { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(t.artist)}`) },
       { label: "Go to album", icon: "note", run: () => go(`#/album/${enc(t.album)}`) },
       { label: "View credits", icon: "list", run: () => showCredits(t) },
-      { label: S.lyrics[t.id] ? "Edit lyrics" : "Add lyrics", icon: "mic", run: () => editLyrics(t.id) },
+      { label: lyricsFor(t) ? "Edit lyrics" : "Add lyrics", icon: "mic", run: () => editLyrics(t.id) },
       "-",
       { label: "Copy song name", icon: "edit", run: () => navigator.clipboard?.writeText(`${t.title} — ${artistsOf(t).join(", ")}`).then(() => toast("Copied")) },
     ] : []),
@@ -1540,7 +1542,7 @@ function editLyrics(id) {
   if (!t) return;
   const m = modal(`<div class="modal-head"><h2>Lyrics · ${esc(t.name)}</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
     <p class="hint">Paste plain lyrics (one line per row) or synced LRC like <code>[01:02.50] a line</code>. Then use <b>Tap to sync</b> to time each line while the song plays.</p>
-    <textarea class="field" id="ly-text" spellcheck="false" placeholder="Paste lyrics here…">${esc(S.lyrics[id] || "")}</textarea>
+    <textarea class="field" id="ly-text" spellcheck="false" placeholder="Paste lyrics here…">${esc(lyricsFor(byId.get(id)) || "")}</textarea>
     <div id="sync-ui" style="display:none"></div>
     <div class="modal-foot">
       <span class="left"><label style="cursor:pointer;text-decoration:underline">Import .lrc<input type="file" accept=".lrc,.txt,text/plain" hidden id="ly-file"></label></span>

@@ -101,6 +101,7 @@ def main():
             "peaks": peaks(mp3),
             "added": added(mp3),
             "comment": tags.get("comment"),
+            "lyrics": lrc.read_text(encoding="utf-8").strip() if (lrc := mp3.with_suffix(".lrc")).exists() else None,
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
     OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
