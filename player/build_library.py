@@ -70,6 +70,14 @@ def artist_photos(folder="artists"):
     return out
 
 
+def lyrics_for(mp3):
+    """Music/Lyrics/<song file name>.lrc (or a .lrc right next to the song)."""
+    for lrc in (MUSIC / "Lyrics" / (mp3.stem + ".lrc"), mp3.with_suffix(".lrc")):
+        if lrc.exists():
+            return lrc.read_text(encoding="utf-8").strip()
+    return None
+
+
 def added(path):
     out = subprocess.run(
         ["git", "log", "--follow", "--diff-filter=A", "--format=%aI", "--",
@@ -101,7 +109,7 @@ def main():
             "peaks": peaks(mp3),
             "added": added(mp3),
             "comment": tags.get("comment"),
-            "lyrics": lrc.read_text(encoding="utf-8").strip() if (lrc := mp3.with_suffix(".lrc")).exists() else None,
+            "lyrics": lyrics_for(mp3),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
     OUT.write_text(json.dumps({"tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
