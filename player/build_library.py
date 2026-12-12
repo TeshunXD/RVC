@@ -70,6 +70,15 @@ def artist_photos(folder="artists"):
     return out
 
 
+# Names kept in a song's title tag but not listed as artists in the player.
+NOT_ARTISTS = {"choz1n"}
+
+
+def featuring(names):
+    keep = [n for n in re.split(r"\s*(?:,|&| x )\s*", names, flags=re.I) if n and n.lower() not in NOT_ARTISTS]
+    return ", ".join(keep) or None
+
+
 def lyrics_for(mp3):
     """Music/Lyrics/<song file name>.lrc (or a .lrc right next to the song)."""
     for lrc in (MUSIC / "Lyrics" / (mp3.stem + ".lrc"), mp3.with_suffix(".lrc")):
@@ -104,7 +113,7 @@ def main():
             "title": title,
             "name": re.sub(r"\s*\(feat\. [^)]+\)", "", title),
             "artist": tags.get("artist", "Unknown artist"),
-            "featuring": feat.group(1) if feat else None,
+            "featuring": featuring(feat.group(1)) if feat else None,
             "album": album,
             "single": not tags.get("album"),
             "duration": round(dur, 2),

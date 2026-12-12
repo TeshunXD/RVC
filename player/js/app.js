@@ -501,7 +501,7 @@ function renderTop() {
 function libraryItems() {
   const items = [];
   const recentAt = (k) => S.recents.find((r) => r.key === k)?.at || "";
-  items.push({ key: "liked", type: "playlist", pinned: true, ...coll("liked") });
+  if (coll("liked").ids.length) items.push({ key: "liked", type: "playlist", pinned: true, ...coll("liked") });
   for (const p of S.playlists) items.push({ ...coll("playlist:" + p.id), at: recentAt("playlist:" + p.id) || p.created });
   for (const a of allAlbums()) {
     const c = coll("album:" + a.name);
@@ -660,7 +660,7 @@ function viewHome() {
   setPageColor(cur ? trackArt(cur).color : albumArt(tracks[0]?.album || "").color);
   const quickKeys = ["liked", ...S.recents.map((r) => r.key), ...allAlbums().map((a) => "album:" + a.name), ...S.playlists.map((p) => "playlist:" + p.id),
     ...Object.keys(MIXES).map((k) => "mix:" + k), ...allArtists().map((a) => "artist:" + a.name)];
-  let quick = [...new Set(quickKeys)].map(coll).filter((c) => c && (c.ids.length || c.type === "liked")).slice(0, 8);
+  let quick = [...new Set(quickKeys)].map(coll).filter((c) => c && c.ids.length).slice(0, 8);
   if (quick.length > 4 && quick.length < 8) quick = quick.slice(0, 4);
   const recents = S.recents.map((r) => coll(r.key)).filter(Boolean).slice(0, 8);
   const albums = allAlbums().filter((a) => !a.single).map((a) => coll("album:" + a.name));
