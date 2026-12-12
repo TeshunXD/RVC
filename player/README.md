@@ -18,6 +18,17 @@ python3 player/serve.py           # http://localhost:8000/player/
 You can drag audio files onto the window too. They're stored in the browser (IndexedDB)
 and stay after a reload.
 
+## On your phone
+
+Below 760 px wide the app switches to a phone layout: a bottom tab bar (Home, Search,
+Your Library), a floating mini-player (tap to open it, swipe it sideways to skip), and menus
+and settings that open as bottom sheets. Tap a song to play it. The full-screen player
+closes with a swipe down, and its lyrics and queue views replace the artwork.
+
+To open it on a phone, run `serve.py` on your computer and visit
+`http://<your-computer's-IP>:8000/player/` on the same Wi-Fi.
+Use "Add to Home Screen" and it opens full screen like an app.
+
 ## Features
 
 - **Library**: Liked Songs, playlists (create, rename inline, describe, drag to reorder,

@@ -498,10 +498,17 @@ function libraryItems() {
   return items;
 }
 
+const isMobile = () => matchMedia("(max-width: 760px)").matches;
+
 function renderSidebar() {
+  $("#app").classList.toggle("side-collapsed", !!S.settings.sidebarCollapsed);
+  if (!isMobile()) renderLibraryInto($("#sidebar"));
+  const m = $("#view .m-library");
+  if (m) renderLibraryInto(m, true);
+}
+
+function renderLibraryInto(el, page = false) {
   const st = S.settings;
-  const el = $("#sidebar");
-  $("#app").classList.toggle("side-collapsed", !!st.sidebarCollapsed);
   const filter = st.libraryFilter;
   const term = (ui.libTerm || "").toLowerCase();
   let items = libraryItems().filter((it) => {
@@ -525,12 +532,18 @@ function renderSidebar() {
   const sortLabel = { recents: "Recents", alpha: "Alphabetical", creator: "Creator" }[sort];
   const scroll = $(".lib-list", el)?.scrollTop || 0;
   el.innerHTML = `
-    <div class="lib-head">
+    ${page ? `<div class="lib-head m-lib-head">
+      <div class="lib-title"><button class="avatar-sm" data-act="settings" title="Sound &amp; playback">${esc(USER[0]?.toUpperCase() || "Y")}</button><span>Your Library</span></div>
+      <div class="actions" style="display:flex;gap:4px">
+        <button class="icon-btn" data-act="lib-search" title="Search in Your Library">${icon("search")}</button>
+        <button class="icon-btn" data-act="create-menu" title="Create">${icon("plus")}</button>
+      </div>
+    </div>` : `<div class="lib-head">
       <button class="lib-title" data-act="collapse-side" title="${st.sidebarCollapsed ? "Expand" : "Collapse"} Your Library">${icon("library")}<span>Your Library</span></button>
       <div class="actions" style="display:flex;gap:4px">
         <button class="create-btn" data-act="create-menu">${icon("plus")} Create</button>
       </div>
-    </div>
+    </div>`}
     <div class="chips">
       ${filter !== "all" ? `<button class="chip x" data-act="lib-filter" data-v="all" title="Clear filter">${icon("close")}</button>` : ""}
       ${filter === "all" || filter === "playlists" ? chip("playlists", "Playlists") : ""}
@@ -540,7 +553,7 @@ function renderSidebar() {
     <div class="lib-tools">
       <div class="lib-search ${ui.libSearchOpen ? "open" : ""}">
         <button class="icon-btn" data-act="lib-search" title="Search in Your Library">${icon("search")}</button>
-        <input id="lib-q" placeholder="Search in Your Library" value="${esc(ui.libTerm || "")}">
+        <input class="lib-q" placeholder="Search in Your Library" value="${esc(ui.libTerm || "")}">
       </div>
       <button class="sort-btn" data-act="lib-sort">${sortLabel} ${icon("list")}</button>
     </div>
@@ -557,16 +570,16 @@ function renderSidebar() {
       ${!S.playlists.length && filter !== "albums" && filter !== "artists" ? `<div class="lib-empty"><b>Create your first playlist</b><p>It's easy, we'll help you.</p><button class="pill-btn" data-act="new-playlist">Create playlist</button></div>` : ""}
     </div>`;
   $(".lib-list", el).scrollTop = scroll;
-  const libq = $("#lib-q", el);
+  const libq = $(".lib-q", el);
   libq.addEventListener("input", () => {
     ui.libTerm = libq.value;
     const pos = libq.selectionStart;
-    renderSidebar();
-    const n = $("#lib-q");
+    renderLibraryInto(el, page);
+    const n = $(".lib-q", el);
     n.focus();
     n.setSelectionRange(pos, pos);
   });
-  if (ui.focusLibSearch) { ui.focusLibSearch = false; libq.focus(); }
+  if (ui.focusLibSearch && (page === isMobile())) { ui.focusLibSearch = false; libq.focus(); }
 }
 
 /* ------------------------------------------------------------------ main views */
@@ -605,10 +618,14 @@ function renderView(resetScroll = true) {
   else if (r.name === "liked") html = viewCollection("liked");
   else if (r.name === "mix") html = viewCollection("mix:" + r.arg);
   else if (r.name === "songs") html = viewCollection("library");
+  else if (r.name === "library") { setPageColor("#121212"); html = `<div class="m-library"></div>`; }
   else html = viewHome();
   v.innerHTML = html;
+  const ml = $(".m-library", v);
+  if (ml) renderLibraryInto(ml, true);
   sc.scrollTop = resetScroll ? 0 : prevScroll;
   bindViewEditable();
+  bindMobileSearch();
   onMainScroll();
   syncPlaying();
 }
@@ -626,7 +643,7 @@ function viewHome() {
   const mixes = Object.keys(MIXES).map((k) => coll("mix:" + k)).filter((c) => c.ids.length);
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
   return `<div class="page-bg"></div><div class="view-pad">
-    <h1 class="greet">${greet}</h1>
+    <div class="home-head"><button class="avatar-sm m-only" data-act="settings" title="Sound &amp; playback">${esc(USER[0]?.toUpperCase() || "Y")}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
     ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })))}
@@ -640,6 +657,22 @@ function viewHome() {
 
 function viewSearch(q) {
   setPageColor("#121212");
+  return `<div class="m-search m-only"><h1>Search</h1><label class="searchbox">${icon("search")}<input class="m-q" placeholder="What do you want to listen to?" value="${esc(q)}" autocomplete="off" spellcheck="false" enterkeyhint="search"></label></div>
+    <div class="search-results">${searchResults(q)}</div>`;
+}
+
+function bindMobileSearch() {
+  const input = $("#view .m-q");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    history.replaceState(history.state, "", "#/search/" + enc(input.value));
+    $("#view .search-results").innerHTML = searchResults(input.value);
+    syncPlaying();
+  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+}
+
+function searchResults(q) {
   if (!q.trim()) {
     const tiles = [
       ...Object.keys(MIXES).map((k) => coll("mix:" + k)),
@@ -805,15 +838,14 @@ function onMainScroll() {
   const key = ui.viewCtx;
   const solid = !!hero && y > hero.offsetHeight - 64;
   sticky.classList.toggle("solid", solid);
-  if (solid && key && hero) {
-    const c = coll(key);
-    if (c && sticky.dataset.key !== key + isCtxPlaying(key)) {
-      sticky.dataset.key = key + isCtxPlaying(key);
-      sticky.innerHTML = `<div class="mini">${c.ids.length ? playBtn(key) : ""}<b>${esc(c.name)}</b></div>`;
-    }
-  } else if (!solid || !hero) {
-    sticky.dataset.key = "";
-    sticky.innerHTML = "";
+  // phones get a back button on every non-tab page
+  const tab = ["home", "search", "library"].includes(route().name);
+  sticky.classList.toggle("has-back", !tab);
+  const c = hero && key ? coll(key) : null;
+  const sig = [c ? key : "", c ? isCtxPlaying(key) : "", tab].join("|");
+  if (sticky.dataset.sig !== sig) {
+    sticky.dataset.sig = sig;
+    sticky.innerHTML = `${tab ? "" : `<button class="round m-back" data-act="m-back" aria-label="Back">${icon("chevLeft")}</button>`}${c ? `<div class="mini">${c.ids.length ? playBtn(key) : ""}<b>${esc(c.name)}</b></div>` : ""}`;
   }
   const head = $(".trow.head", sc);
   if (head) head.classList.toggle("stuck", head.getBoundingClientRect().top <= sc.getBoundingClientRect().top + 64.5);
@@ -985,7 +1017,10 @@ function buildBar() {
 function refreshBarTrack() {
   const t = curTrack();
   const np = $("#bar .np");
+  $("#bar").classList.toggle("empty", !t);
+  $("#app").classList.toggle("has-track", !!t);
   if (!t) { np.innerHTML = ""; return; }
+  $("#bar").style.setProperty("--np-color", trackArt(t).color);
   const liked = isLiked(t.id);
   np.innerHTML = `<div class="cov" data-act="open-full" title="Open full screen"><img src="${trackArt(t).url}" alt=""><span class="up">${icon("chevDown")}</span></div>
     <div class="tt"><div class="name"><a href="#/album/${enc(t.album)}">${esc(t.title)}</a></div><div class="by">${byline(t)}</div></div>
@@ -1099,7 +1134,8 @@ function activeLine(ly, t) {
 /* ------------------------------------------------------------------ full-screen player */
 function openFull(mode) {
   if (!curTrack()) return toast("Play something first");
-  if (mode) ui.fullMode = mode;
+  if (isMobile()) ui.fullMode = mode || "none";
+  else if (mode) ui.fullMode = mode;
   ui.fullOpen = true;
   const el = $("#full");
   el.classList.add("open");
@@ -1129,6 +1165,7 @@ function renderFull() {
     <canvas class="viz" ${S.settings.visualizer ? "" : 'style="display:none"'}></canvas>
     <div class="fs-top">
       <button class="fs-btn" data-act="close-full" title="Close (Esc)">${icon("chevDown")}</button>
+      <span class="grabber"></span>
       <div class="ctx">Playing from ${c ? esc(c.kind.toLowerCase()) : "your library"}<b>${esc(c ? c.name : t.album)}</b></div>
       <div style="display:flex;gap:10px">
         <button class="fs-btn ${ui.fullMode === "lyrics" ? "on" : ""}" data-act="fs-mode" data-v="lyrics" title="Lyrics">${icon("mic")}</button>
@@ -1137,10 +1174,10 @@ function renderFull() {
         <button class="fs-btn" data-act="fs-native" title="Browser full screen">${icon(document.fullscreenElement ? "collapse" : "expand")}</button>
       </div>
     </div>
-    <div class="fs-wrap ${ui.fullMode === "none" ? "solo" : ""}">
+    <div class="fs-wrap ${ui.fullMode === "none" ? "solo" : "side mode-" + ui.fullMode}">
       <div class="fs-left">
-        <img class="fs-art" src="${art.url}" alt="">
-        <div class="fs-meta"><div class="tt"><div class="name">${esc(t.title)}</div><div class="by">${esc(artistsOf(t).join(", "))} — ${esc(t.album)}</div></div>
+        <div class="fs-art-box"><img class="fs-art" src="${art.url}" alt=""></div>
+        <div class="fs-meta"><img class="fs-thumb" src="${art.url}" alt=""><div class="tt"><div class="name">${esc(t.title)}</div><div class="by">${esc(artistsOf(t).join(", "))} — ${esc(t.album)}</div></div>
           <button class="fs-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}">${icon(liked ? "heartFill" : "heart")}</button>
           <button class="fs-btn" data-act="track-menu" data-tid="${t.id}">${icon("more")}</button></div>
         <div class="fs-scrub"><div class="wave"><canvas></canvas></div>
@@ -1153,6 +1190,11 @@ function renderFull() {
           <button class="small" data-act="repeat">${icon("repeat")}</button>
         </div>
         <div class="fs-vol">${icon("volLow")}${sliderHTML("fsvol")}${icon("volHigh")}</div>
+        <div class="fs-bottom">
+          <button class="fs-btn ${ui.fullMode === "lyrics" ? "on" : ""}" data-act="fs-mode" data-v="lyrics" aria-label="Lyrics">${icon("mic")}</button>
+          <button class="fs-btn ${S.settings.visualizer ? "on" : ""}" data-act="fs-viz" aria-label="Visualizer">${icon("wave")}</button>
+          <button class="fs-btn ${ui.fullMode === "queue" ? "on" : ""}" data-act="fs-mode" data-v="queue" aria-label="Up next">${icon("queue")}</button>
+        </div>
       </div>
       <div class="fs-right"></div>
     </div>`;
@@ -1316,7 +1358,7 @@ function startViz() {
 }
 
 /* ------------------------------------------------------------------ menus */
-function openMenu(x, y, items) {
+function openMenu(x, y, items, head = "") {
   const m = $("#menu");
   const html = (list) => list.map((it) => {
     if (typeof it === "string") return '<div class="msep"></div>';
@@ -1330,19 +1372,29 @@ function openMenu(x, y, items) {
   const tag = (list) => list.forEach((it) => { if (isItem(it)) { it.id = "m" + n++; if (it.sub) tag(it.sub); } });
   tag(items);
   collect(items);
-  m.innerHTML = html(items);
+  m.innerHTML = (isMobile() ? head : "") + html(items);
   m.classList.add("open");
+  if (isMobile()) { m.style.left = m.style.top = ""; return bindMenuClick(m, actions, html, items, head); }
   const r = m.getBoundingClientRect();
   const left = clamp(x, 8, innerWidth - r.width - 8);
   const top = clamp(y, 8, innerHeight - r.height - 8);
   m.style.left = left + "px";
   m.style.top = top + "px";
   if (left + r.width + 230 > innerWidth) $$(".sub-menu", m).forEach((s) => s.classList.add("left"));
+  bindMenuClick(m, actions, html, items, head);
+}
+
+function bindMenuClick(m, actions, html, items, head) {
   m.onclick = (e) => {
     const b = e.target.closest("[data-mi]");
     if (!b) return;
     const it = actions.get(b.dataset.mi);
-    if (it?.sub) return;
+    if (it?.sub) {
+      if (!isMobile()) return;
+      m.innerHTML = `<button class="mi" data-back>${icon("chevLeft")}<span class="grow">${esc(it.label)}</span></button><div class="msep"></div>${html(it.sub)}`;
+      $("[data-back]", m).onclick = (ev) => { ev.stopPropagation(); m.innerHTML = head + html(items); };
+      return;
+    }
     closeMenu();
     it?.run?.();
   };
@@ -1377,7 +1429,8 @@ function trackMenu(ids, x, y, { ctx } = {}) {
     ] : []),
     ...(ids.every((id) => byId.get(id)?.imported) ? ["-", { label: ids.length > 1 ? `Remove ${ids.length} imported songs` : "Remove from library", icon: "trash", danger: true, run: () => removeImported(ids) }] : []),
   ].filter(Boolean);
-  openMenu(x, y, items);
+  const head = `<div class="sheet-head"><img src="${trackArt(t).url}" alt=""><div><b>${esc(ids.length > 1 ? `${ids.length} songs` : t.title)}</b><small>${esc(ids.length > 1 ? "Selected" : artistsOf(t).join(", "))}</small></div></div><div class="msep"></div>`;
+  openMenu(x, y, items, head);
 }
 
 function collMenu(key, x, y) {
@@ -1401,7 +1454,7 @@ function collMenu(key, x, y) {
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
   if (c.type === "album") items.push("-", { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(c.owner)}`) });
-  openMenu(x, y, items);
+  openMenu(x, y, items, `<div class="sheet-head"><img src="${c.art.url}" alt="" style="${c.type === "artist" ? "border-radius:50%" : ""}"><div><b>${esc(c.name)}</b><small>${esc(c.sub || c.kind)}</small></div></div><div class="msep"></div>`);
 }
 
 /* ------------------------------------------------------------------ modals */
@@ -1757,6 +1810,8 @@ document.addEventListener("click", (e) => {
     const r = a.getBoundingClientRect();
     switch (act) {
       case "back": history.back(); return;
+      case "m-back": navDepth > 1 ? history.back() : go("#/"); return;
+      case "tab": go(a.dataset.href); return;
       case "fwd": history.forward(); return;
       case "home": go("#/"); return;
       case "import": $("#file-input").click(); return;
@@ -1836,8 +1891,10 @@ document.addEventListener("click", (e) => {
   // links on rows/cards
   const lyr = e.target.closest(".ly[data-t]");
   if (lyr) { engine.seek(+lyr.dataset.t); if (engine.paused) engine.play(); ui.userScrolledLyrics = 0; return; }
+  if (isMobile() && e.target.closest("#bar .np")) { if (ui.swallowClick) ui.swallowClick = false; else openFull(); return; }
   const row = e.target.closest(".trow[data-tid]");
   if (row && !e.target.closest("a")) {
+    if (isMobile()) return playRow(row);
     if (e.target.closest(".n") && !row.closest(".song-list")) return playRow(row);
     if (row.closest(".song-list")) return playRow(row);
     selectRow(row, e);
@@ -1971,6 +2028,78 @@ document.addEventListener("drop", (e) => {
 });
 $("#file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
 
+/* ------------------------------------------------------------------ phone chrome */
+function renderTabbar() {
+  const r = route().name;
+  if (["home", "search", "library"].includes(r)) ui.tab = r;
+  const tab = ui.tab || "home";
+  const b = (id, href, ic, icOn, label) =>
+    `<button class="tab ${tab === id ? "on" : ""}" data-act="tab" data-href="${href}">${icon(tab === id ? icOn : ic)}<span>${label}</span></button>`;
+  $("#tabbar").innerHTML = b("home", "#/", "home", "homeFill", "Home") + b("search", "#/search/", "search", "searchBold", "Search") + b("library", "#/library", "library", "library", "Your Library");
+}
+window.addEventListener("hashchange", renderTabbar);
+
+// swipe the mini player sideways to skip, swipe the full-screen player down to close
+function swipe(el, { onMove, onEnd, axis }) {
+  let x0, y0, active = false, locked = null;
+  el.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1 || e.target.closest(".slider, .wave, .lyrics, .fs-queue, .fs-right")) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; active = true; locked = null;
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (!active) return;
+    const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (!locked && Math.hypot(dx, dy) > 10) locked = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (locked === axis) onMove(dx, dy);
+  }, { passive: true });
+  el.addEventListener("touchend", (e) => {
+    if (!active) return;
+    active = false;
+    const t = e.changedTouches[0];
+    if (locked === axis) onEnd(t.clientX - x0, t.clientY - y0);
+  });
+}
+
+function bindGestures() {
+  const np = $("#bar .np");
+  swipe($("#bar"), {
+    axis: "x",
+    onMove: (dx) => { np.style.transform = `translateX(${dx * 0.6}px)`; np.style.opacity = 1 - Math.min(Math.abs(dx) / 300, 0.6); },
+    onEnd: (dx) => {
+      np.style.transition = "transform .2s, opacity .2s";
+      np.style.transform = ""; np.style.opacity = "";
+      setTimeout(() => (np.style.transition = ""), 220);
+      if (dx < -70) next(); else if (dx > 70) prev();
+      ui.swallowClick = Math.abs(dx) > 10;
+    },
+  });
+  const full = $("#full");
+  swipe(full, {
+    axis: "y",
+    onMove: (dx, dy) => { if (dy > 0) { full.style.transition = "none"; full.style.transform = `translateY(${dy}px)`; } },
+    onEnd: (dx, dy) => {
+      full.style.transition = "transform .28s cubic-bezier(.2,.8,.2,1)";
+      if (dy > 130) {
+        full.style.transform = "translateY(100%)";
+        setTimeout(() => { closeFull(); full.style.transform = ""; full.style.transition = ""; }, 280);
+      } else {
+        full.style.transform = "";
+        setTimeout(() => (full.style.transition = ""), 300);
+      }
+    },
+  });
+}
+
+let wasMobile = isMobile();
+window.addEventListener("resize", () => {
+  if (isMobile() === wasMobile) return;
+  wasMobile = isMobile();
+  closeMenu();
+  renderSidebar();
+  renderView(false);
+  if (ui.fullOpen) renderFull();
+});
+
 /* ------------------------------------------------------------------ engine events */
 engine.addEventListener("trackchange", () => {
   refreshBarTrack();
@@ -2074,6 +2203,8 @@ async function boot() {
   history.replaceState({ d: 1 }, "");
   navDepth = navMax = 1;
   buildBar();
+  bindGestures();
+  renderTabbar();
   renderTop();
   renderSidebar();
   restoreSession();
