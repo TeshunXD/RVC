@@ -1606,7 +1606,7 @@
     0.006,
     0.003
    ],
-   "added": null,
+   "added": "2026-12-12T18:33:53+00:00",
    "comment": "Prod. Kyuubiibeatz",
    "lyrics": null,
    "track": null
@@ -2374,9 +2374,9 @@
   "Red Cells": {
    "image": "albums/Red%20Cells.jpg",
    "rgb": [
-    32,
-    26,
-    25
+    28,
+    23,
+    22
    ]
   }
  }
