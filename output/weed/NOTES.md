@@ -9,5 +9,5 @@ Source: ripAxgxst - This Reminds Me Of Weed Lol (prod. Eem T).
 
 Removed echo is added to backing only under the Carti section. 20 ms crossfades.
 
-Master: NO limiter, NO clipper, NO compression on the mix. Plain volume change only,
-so the highest true peak is -1.0 dB. About -14.6 LUFS (streaming platforms play at -14 LUFS).
+Master: no limiter. Same peak-only soft clipper as the other tracks (`scripts/master.py`), -11.0 LUFS
+(original song -12.6), matching What I Done and Breathe.
