@@ -544,6 +544,7 @@ function renderLibraryInto(el, page = false) {
         <button class="create-btn" data-act="create-menu">${icon("plus")} Create</button>
       </div>
     </div>`}
+    ${page ? deviceCard() : ""}
     <div class="chips">
       ${filter !== "all" ? `<button class="chip x" data-act="lib-filter" data-v="all" title="Clear filter">${icon("close")}</button>` : ""}
       ${filter === "all" || filter === "playlists" ? chip("playlists", "Playlists") : ""}
@@ -643,6 +644,7 @@ function viewHome() {
   const mixes = Object.keys(MIXES).map((k) => coll("mix:" + k)).filter((c) => c.ids.length);
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
   return `<div class="page-bg"></div><div class="view-pad">
+    ${tracks.length ? "" : deviceCard()}
     <div class="home-head"><button class="avatar-sm m-only" data-act="settings" title="Sound &amp; playback">${esc(USER[0]?.toUpperCase() || "Y")}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
@@ -1885,6 +1887,7 @@ document.addEventListener("click", (e) => {
       case "uq-remove": Q.userQueue.splice(+a.dataset.uq, 1); renderRight(); if (ui.fullOpen) renderFullSide(); return;
       case "jump": jumpTo(a); return;
       case "credits": showCredits(byId.get(a.dataset.tid)); return;
+      case "music-permission": android?.requestMusicPermission(); return;
     }
     return;
   }
@@ -2144,6 +2147,7 @@ engine.addEventListener("time", () => {
 
 /* ------------------------------------------------------------------ media session */
 function updateMediaSession() {
+  androidPush(true);
   const t = curTrack();
   if (!("mediaSession" in navigator) || !t) return;
   navigator.mediaSession.metadata = new MediaMetadata({
@@ -2152,6 +2156,7 @@ function updateMediaSession() {
   });
 }
 function setMediaState() {
+  androidPush();
   if (!("mediaSession" in navigator)) return;
   navigator.mediaSession.playbackState = engine.paused ? "paused" : "playing";
   try {
@@ -2169,6 +2174,115 @@ if ("mediaSession" in navigator) {
     ms.setActionHandler("seekbackward", (d) => engine.seek(engine.currentTime - (d.seekOffset || 10)));
     ms.setActionHandler("seekforward", (d) => engine.seek(engine.currentTime + (d.seekOffset || 10)));
   } catch { /* older browsers */ }
+}
+
+/* ------------------------------------------------------------------ Android app */
+// When running inside the Android app, mirror playback to its media notification and
+// take commands from the notification, lock screen and headset buttons.
+const android = window.NocturneAndroid;
+let androidArt = null;
+function androidPush(newTrack = false) {
+  if (!android) return;
+  const t = curTrack();
+  try {
+    if (t && (newTrack || androidArt === null)) sendArtwork(trackArt(t).url);
+    android.update(JSON.stringify(t ? {
+      title: t.title, artist: artistsOf(t).join(", "), album: t.album, playing: !engine.paused,
+      position: engine.currentTime, duration: engine.duration, speed: engine.speed,
+    } : { title: "" }));
+  } catch { /* bridge gone */ }
+}
+function sendArtwork(url) {
+  if (url === androidArt) return;
+  androidArt = url;
+  if (url.startsWith("data:")) return android.setArtwork(url);
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 480;
+    c.getContext("2d").drawImage(im, 0, 0, 480, 480);
+    android.setArtwork(c.toDataURL("image/jpeg", 0.85));
+  };
+  im.src = url;
+}
+/** Songs already on the phone, from Android's media library (nothing is copied). */
+async function loadDeviceTracks() {
+  if (!android?.deviceLibrary) return;
+  let lib;
+  try { lib = JSON.parse(android.deviceLibrary()); } catch { return; }
+  ui.deviceAllowed = !!lib.permission;
+  for (const t of tracks.filter((x) => x.device)) byId.delete(t.id);
+  tracks = tracks.filter((x) => !x.device);
+  const have = new Set(tracks.map((t) => (t.title + "|" + t.artist).toLowerCase()));
+  const firstOfAlbum = new Map();
+  for (const d of lib.tracks || []) {
+    const ext = ((d.file || "").match(/\.([a-z0-9]+)$/i)?.[1] || "mp3").toLowerCase();
+    const title = d.title || (d.file || "Untitled").replace(/\.[^.]+$/, "");
+    const artist = !d.artist || d.artist === "<unknown>" ? "Unknown artist" : d.artist;
+    if (have.has((title + "|" + artist).toLowerCase())) continue; // already bundled
+    const feat = /\(feat\. ([^)]+)\)/.exec(title);
+    const src = `${lib.base}audio/${d.id}.${ext}`;
+    const t = {
+      id: "dev-" + d.id, title, name: title.replace(/\s*\(feat\. [^)]+\)/, ""), artist, featuring: feat ? feat[1] : null,
+      album: d.album && d.album !== "<unknown>" ? d.album : title, single: !d.album || d.album === "<unknown>",
+      duration: d.duration || 0, src, lossless: ext === "flac" ? src : null, lufs: null, peaks: null,
+      added: d.added ? new Date(d.added * 1000).toISOString() : null, comment: "On this phone: " + (d.file || ""), device: true,
+    };
+    tracks.push(t);
+    byId.set(t.id, t);
+    if (!firstOfAlbum.has(t.album)) firstOfAlbum.set(t.album, { art: `${lib.base}art/${d.id}.jpg`, tracks: [] });
+    firstOfAlbum.get(t.album).tracks.push(t);
+  }
+  // embedded cover art, when the files have it; generated covers otherwise
+  for (const { art, tracks: list } of firstOfAlbum.values()) {
+    const im = new Image();
+    im.onload = async () => {
+      const { color } = await averageColor(art);
+      list.forEach((t) => (t.pic = { url: art, color }));
+      clearTimeout(ui.artTimer);
+      ui.artTimer = setTimeout(refreshAll, 150);
+    };
+    im.src = art;
+  }
+}
+
+function deviceCard() {
+  if (!android?.deviceLibrary || ui.deviceAllowed) return "";
+  return `<div class="device-card"><div>${icon("note")}</div><div class="tt"><b>Show the music on your phone</b><small>Nocturne plays the songs already on this device. Nothing is copied or uploaded.</small></div><button class="pill-btn" data-act="music-permission">Allow</button></div>`;
+}
+
+if (android) {
+  document.documentElement.classList.add("in-app");
+  window.nocturneLibraryChanged = async () => {
+    await loadDeviceTracks();
+    refreshAll();
+    if (ui.deviceAllowed) toast(`Found ${plural(tracks.filter((t) => t.device).length, "song")} on this phone`);
+  };
+  window.nocturneCommand = (cmd, arg) => {
+    if (cmd === "play") engine.play();
+    else if (cmd === "pause") engine.pause();
+    else if (cmd === "toggle") engine.toggle();
+    else if (cmd === "next") next();
+    else if (cmd === "prev") prev();
+    else if (cmd === "seek") engine.seek(+arg);
+  };
+  // the Android back button: close what's open, then go back, then leave the app
+  window.nocturneBack = () => {
+    if ($("#menu").classList.contains("open")) { closeMenu(); return true; }
+    if ($("#modal-root").children.length) { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return true; }
+    if (ui.fullOpen) { closeFull(); return true; }
+    if (route().name !== "home") { navDepth > 1 ? history.back() : go("#/"); return true; }
+    return false;
+  };
+  // the app is always "mobile": there is no drag-and-drop or keyboard
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) return;
+    androidPush();
+    // pick up songs added to the phone while the app was in the background
+    const before = tracks.filter((t) => t.device).length;
+    await loadDeviceTracks();
+    if (tracks.filter((t) => t.device).length !== before) refreshAll();
+  });
 }
 
 /* ------------------------------------------------------------------ boot */
@@ -2192,13 +2306,16 @@ async function boot() {
     const res = await fetch("library.json", { cache: "no-cache" });
     if (res.ok) lib = await res.json();
   } catch { /* opened without the server: imports still work */ }
+  if (lib.remote) lib = await remoteLibrary(lib);
   tracks = lib.tracks.slice();
   for (const rec of await store.allImported()) tracks.push(await trackFromImported(rec));
   tracks.forEach((t) => byId.set(t.id, t));
+  await loadDeviceTracks();
   // the main artist in the library is the "you" of this app
   const counts = {};
   lib.tracks.forEach((t) => (counts[t.artist] = (counts[t.artist] || 0) + 1));
   USER = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] || "You";
+  if (android && !lib.tracks.length) USER = "You";
 
   history.replaceState({ d: 1 }, "");
   navDepth = navMax = 1;
@@ -2213,7 +2330,27 @@ async function boot() {
   refreshBarTrack();
   refreshControls();
   refreshTime();
-  if (!tracks.length) toast("No library.json found — drag in some music to get started");
+  if (!tracks.length && !android) toast("No library.json found — drag in some music to get started");
+}
+
+// The streaming app ships with a copy of the song list; the live one online wins when it can be reached.
+async function remoteLibrary(local) {
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 6000);
+    const res = await fetch(local.remote, { cache: "no-cache", signal: ctl.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(res.status);
+    const lib = await res.json();
+    const abs = (p) => (p ? new URL(p, local.remote).href : p);
+    for (const t of lib.tracks) {
+      t.src = abs(t.src);
+      t.lossless = abs(t.lossless);
+    }
+    return { ...lib, remote: local.remote };
+  } catch {
+    return local;
+  }
 }
 
 boot();

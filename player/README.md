@@ -29,6 +29,32 @@ To open it on a phone, run `serve.py` on your computer and visit
 `http://<your-computer's-IP>:8000/player/` on the same Wi-Fi.
 Use "Add to Home Screen" and it opens full screen like an app.
 
+## Android app
+
+`android/` wraps the player in a real Android app (package `app.nocturne.player`, Android 7+), with a
+lock-screen/notification player, headset buttons, and playback that keeps going with the screen off.
+
+| Build | Size | Songs |
+| --- | --- | --- |
+| `stream` (recommended) | ~110 KB | Streams every song, FLAC included, from this repo on GitHub. Needs internet. Songs you push to `Music/` (and re-run `build_library.py`) show up next launch, with no new APK. |
+| `standard` | ~42 MB | MP3s built in, works offline. |
+| `lossless` | ~250 MB | MP3s + FLAC built in. |
+
+All three can also show the music already on the phone (Library → Allow).
+
+```sh
+cd android
+./gradlew assembleStreamRelease      # app/build/outputs/apk/stream/release/app-stream-release.apk
+./gradlew test                       # server + Android behaviour tests (Robolectric)
+```
+
+The stream build reads from `teshunxd/rvc` on branch `claude/dazzling-bohr-1wtejy`. To use another
+branch or repo: `./gradlew -PmusicSource=https://raw.githubusercontent.com/<owner>/<repo>/refs/heads/<branch>/ assembleStreamRelease`.
+The repo has to be public for streaming to work.
+
+Release builds are signed with `android/keystore/` (not committed). Keep that file: Android only
+installs an update over the app if it is signed with the same key.
+
 ## Features
 
 - **Library**: Liked Songs, playlists (create, rename inline, describe, drag to reorder,

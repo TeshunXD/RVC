@@ -1,0 +1,127 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+plugins {
+    id "com.android.application"
+}
+
+// The repo root holds player/ (the web app) and Music/ (the songs).
+def repoRoot = rootProject.projectDir.parentFile
+
+// Release signing: put storeFile/storePassword/keyAlias/keyPassword in android/keystore/keystore.properties.
+def keyProps = new Properties()
+def keyPropsFile = rootProject.file("keystore/keystore.properties")
+if (keyPropsFile.exists()) keyPropsFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace "app.nocturne.player"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "app.nocturne.player"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+
+    flavorDimensions = ["audio"]
+    productFlavors {
+        // No songs inside: streams them from the repo on GitHub (and plays the phone's own music). Under 1 MB.
+        stream { dimension "audio"; versionNameSuffix "-stream" }
+        // Your Music/ folder built in, MP3s only.
+        standard { dimension "audio" }
+        // MP3s + FLAC masters, so "Lossless" works.
+        lossless { dimension "audio"; versionNameSuffix "-lossless" }
+    }
+
+    signingConfigs {
+        release {
+            if (keyPropsFile.exists()) {
+                storeFile rootProject.file("keystore/" + keyProps["storeFile"])
+                storePassword keyProps["storePassword"]
+                keyAlias keyProps["keyAlias"]
+                keyPassword keyProps["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keyPropsFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    // Audio must stay uncompressed so the local server can seek inside it quickly.
+    androidResources {
+        noCompress += ["mp3", "flac"]
+    }
+
+    sourceSets {
+        stream.assets.srcDirs += ["$buildDir/www/stream"]
+        standard.assets.srcDirs += ["$buildDir/www/standard"]
+        lossless.assets.srcDirs += ["$buildDir/www/lossless"]
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+        unitTests.includeAndroidResources = true
+    }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+}
+
+// Copy the web player and the music into assets/www, the folder the in-app server serves.
+// Where the stream build gets its songs and song list: the repo root on a branch, ending in "/".
+// Change with ./gradlew -PmusicSource=https://raw.githubusercontent.com/<you>/<repo>/refs/heads/<branch>/ ...
+def musicSource = (project.findProperty("musicSource") ?: "https://raw.githubusercontent.com/teshunxd/rvc/refs/heads/claude/dazzling-bohr-1wtejy/").toString()
+if (!musicSource.endsWith("/")) musicSource += "/"
+
+["stream", "standard", "lossless"].each { flavor ->
+    def out = file("$buildDir/www/$flavor/www")
+    def withFlac = flavor == "lossless"
+    def withMusic = flavor != "stream"
+    def task = tasks.register("bundleWww${flavor.capitalize()}") {
+        inputs.dir(new File(repoRoot, "player"))
+        inputs.dir(new File(repoRoot, "Music"))
+        outputs.dir(out)
+        doLast {
+            project.delete(out)
+            project.copy {
+                from(new File(repoRoot, "player")) {
+                    include "index.html", "styles.css", "js/**", "manifest.webmanifest", "icon-512.png"
+                }
+                into new File(out, "player")
+            }
+            if (withMusic) project.copy {
+                from(new File(repoRoot, "Music")) {
+                    include "**/*.mp3"
+                    if (withFlac) include "**/*.flac"
+                }
+                into new File(out, "Music")
+            }
+            def lib = new JsonSlurper().parse(new File(repoRoot, "player/library.json"))
+            if (withMusic) {
+                if (!withFlac) lib.tracks.each { it.lossless = null }
+            } else {
+                // Point every song at GitHub, and tell the app where the live song list is,
+                // so songs pushed later show up without a new APK. This copy is the offline fallback.
+                def base = new URI(musicSource + "player/library.json")
+                def abs = { String rel -> rel ? base.resolve(new URI(null, null, rel, null)).toString() : null }
+                lib.tracks.each { it.src = abs(it.src); it.lossless = abs(it.lossless) }
+                lib.remote = base.toString()
+            }
+            new File(out, "player/library.json").text = JsonOutput.toJson(lib)
+        }
+    }
+    tasks.named("preBuild").configure { dependsOn task }
+}

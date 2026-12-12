@@ -593,6 +593,15 @@ kbd { background: #3e3e3e; border-radius: 4px; padding: 2px 7px; font: 600 12px 
 .sheet-head > div { min-width: 0; }
 #menu > .sheet-head, #menu > .sheet-head + .msep { display: none; }
 
+.device-card { display: flex; align-items: center; gap: 14px; padding: 14px; margin: 4px 0 20px; border-radius: 10px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 45%, #1f1f1f), #1f1f1f); }
+.device-card > div:first-child { width: 44px; height: 44px; border-radius: 50%; background: #0004; display: grid; place-items: center; flex: none; }
+.device-card > div:first-child .ic { width: 22px; height: 22px; }
+.device-card .tt { flex: 1; min-width: 0; }
+.device-card b { display: block; font-size: 15px; }
+.device-card small { color: #ffffffc0; font-size: 13px; }
+.m-library .device-card { margin: 4px 16px 14px; }
+
 /* Scrollbars */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb { background: #ffffff00; border: 3px solid transparent; background-clip: padding-box; border-radius: 6px; }
