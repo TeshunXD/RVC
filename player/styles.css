@@ -493,7 +493,7 @@ button.brand:hover b { color: #fff; }
 .lyrics::-webkit-scrollbar { display: none; }
 .ly {
   font-size: clamp(26px, 3.2vw, 44px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.18;
-  margin: 0 0 22px; color: #ffffff59; cursor: pointer; transform-origin: left center;
+  margin: 0 0 22px; padding-right: 5%; color: #ffffff59; cursor: pointer; transform-origin: left center;
   transition: color .4s, transform .4s, filter .4s, opacity .4s; filter: blur(var(--blur, 0px));
 }
 .ly:hover { color: #ffffffa6; filter: none; }

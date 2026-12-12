@@ -2999,6 +2999,12 @@ async function remoteLibrary(local) {
   }
 }
 
+// a mouse or touch click shouldn't leave the keyboard focus ring on a button
+document.addEventListener("pointerup", (e) => {
+  const b = e.target.closest("button");
+  if (b && e.pointerType !== "") setTimeout(() => b.blur(), 0);
+});
+
 boot();
 
 // handy for debugging from the console
