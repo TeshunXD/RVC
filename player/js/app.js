@@ -185,6 +185,11 @@ function coll(key) {
     return { key, type, name: m.name, kind: "Mix", ids: list.map((t) => t.id), art: mixArt(arg), owner: APP_NAME,
       href: `#/mix/${arg}`, sub: m.desc, desc: m.desc };
   }
+  if (type === "radio") {
+    return { key, type, name: stationName(arg), kind: "Station", ids: stationIds(arg), owner: APP_NAME, href: "#/radio",
+      art: arg.startsWith("track:") && byId.get(arg.slice(6)) ? trackArt(byId.get(arg.slice(6))) : arg.startsWith("album:") ? albumArt(arg.slice(6)) : arg.startsWith("artist:") ? artistArt(arg.slice(7)) : cover("radio", { title: "Your Station", subtitle: "Radio" }),
+      sub: "Station", desc: "An endless mix from your library." };
+  }
   if (type === "search") {
     return { key, type, name: `Search: ${arg}`, kind: "Search", ids: searchTracks(arg).map((t) => t.id), art: cover("search", { title: arg }), href: `#/search/${enc(arg)}` };
   }
@@ -620,6 +625,9 @@ function renderView(resetScroll = true) {
   else if (r.name === "mix") html = viewCollection("mix:" + r.arg);
   else if (r.name === "songs") html = viewCollection("library");
   else if (r.name === "library") { setPageColor("#121212"); html = `<div class="m-library"></div>`; }
+  else if (r.name === "new") html = viewNew();
+  else if (r.name === "radio") html = viewRadio();
+  else if (r.name === "glass") html = viewGlass();
   else html = viewHome();
   v.innerHTML = html;
   const ml = $(".m-library", v);
@@ -627,6 +635,8 @@ function renderView(resetScroll = true) {
   sc.scrollTop = resetScroll ? 0 : prevScroll;
   bindViewEditable();
   bindMobileSearch();
+  bindGlassPage();
+  $$(".m-about.clamp", v).forEach((e) => { if (e.scrollHeight <= e.clientHeight + 2) { e.classList.remove("clamp"); e.removeAttribute("data-act"); } });
   onMainScroll();
   syncPlaying();
 }
@@ -756,6 +766,7 @@ function viewCollection(key) {
   } else {
     body = trackTable(c, { noAlbum: c.type === "album", showArt: c.type !== "album" }) + (isPl ? playlistRecommend(c) : "");
   }
+  if (isMobile()) return mobileCollection(c, body);
   return `<div class="page-bg strong"></div>
     <div class="hero">
       <img class="art" src="${c.art.url}" alt="">
@@ -797,6 +808,7 @@ function viewArtist(name) {
   const main = allAlbums().filter((a) => a.artist === name).map((a) => coll("album:" + a.name));
   const appears = allAlbums().filter((a) => a.artist !== name && tracks.some((t) => t.album === a.name && artistsOf(t).includes(name))).map((a) => coll("album:" + a.name));
   const popular = { ...c, ids: c.ids.slice(0, 5) };
+  if (isMobile()) return mobileArtist(name, c);
   return `<div class="page-bg strong"></div>
     <div class="hero artist">
       <img class="art" src="${c.art.url}" alt="">
@@ -836,18 +848,20 @@ function onMainScroll() {
   const sc = $("#main-scroll");
   const sticky = $("#main-sticky");
   const y = sc.scrollTop;
-  const hero = $(".hero", sc);
+  const hero = $(".hero, .m-hero, .a-hero", sc);
   const key = ui.viewCtx;
   const solid = !!hero && y > hero.offsetHeight - 64;
   sticky.classList.toggle("solid", solid);
   // phones get a back button on every non-tab page
-  const tab = ["home", "search", "library"].includes(route().name);
+  const tab = TABS.includes(route().name) || route().name === "glass";
   sticky.classList.toggle("has-back", !tab);
   const c = hero && key ? coll(key) : null;
   const sig = [c ? key : "", c ? isCtxPlaying(key) : "", tab].join("|");
   if (sticky.dataset.sig !== sig) {
     sticky.dataset.sig = sig;
-    sticky.innerHTML = `${tab ? "" : `<button class="round m-back" data-act="m-back" aria-label="Back">${icon("chevLeft")}</button>`}${c ? `<div class="mini">${c.ids.length ? playBtn(key) : ""}<b>${esc(c.name)}</b></div>` : ""}`;
+    const liked = c && c.ids.length && c.ids.every(isLiked);
+    sticky.innerHTML = `${tab ? "" : `<button class="round m-back gbtn glass" data-act="m-back" aria-label="Back">${icon("chevLeft")}</button>`}${c ? `<div class="mini">${c.ids.length ? playBtn(key) : ""}<b>${esc(c.name)}</b></div>` : ""}` +
+      (c && isMobile() ? `<div class="m-cluster glass">${c.type !== "artist" && c.ids.length ? `<button data-act="like-all" data-ctx="${esc(key)}" aria-label="Save">${icon(liked ? "check" : "plusBold")}</button>` : ""}<button data-act="tab" data-href="#/search/" aria-label="Search">${icon("search")}</button><button data-act="coll-menu" data-ctx="${esc(key)}" aria-label="More">${icon("more")}</button></div>` : "");
   }
   const head = $(".trow.head", sc);
   if (head) head.classList.toggle("stuck", head.getBoundingClientRect().top <= sc.getBoundingClientRect().top + 64.5);
@@ -1020,6 +1034,7 @@ function refreshBarTrack() {
   const t = curTrack();
   const np = $("#bar .np");
   $("#bar").classList.toggle("empty", !t);
+  $("#bar").classList.toggle("glass", isMobile());
   $("#app").classList.toggle("has-track", !!t);
   if (!t) { np.innerHTML = ""; return; }
   $("#bar").style.setProperty("--np-color", trackArt(t).color);
@@ -1078,7 +1093,10 @@ function syncPlaying() {
     r.classList.toggle("paused", !!cur && paused);
   });
   $$("[data-act='play-ctx']").forEach((b) => {
-    b.innerHTML = icon(isCtxPlaying(b.dataset.ctx) ? "pause" : "play");
+    const on = isCtxPlaying(b.dataset.ctx);
+    if (b.classList.contains("m-play")) b.innerHTML = icon(on ? "pause" : "play") + `<span>${on ? "Pause" : "Play"}</span>`;
+    else if (b.matches(".play-fab, .a-play")) b.innerHTML = icon(on ? "pause" : "play");
+    else b.classList.toggle("playing", on);
   });
   $$(".card[data-ctx], .quick-item[data-ctx]").forEach((c) => c.classList.toggle("playing", isCtxPlaying(c.dataset.ctx)));
   $$(".lib-item[data-ctx]").forEach((it) => {
@@ -1158,6 +1176,7 @@ function renderFull() {
   const t = curTrack();
   const el = $("#full");
   if (!t) return closeFull();
+  if (isMobile()) return renderFullMobile();
   const art = trackArt(t);
   const c = coll(Q.ctxKey);
   const liked = isLiked(t.id);
@@ -1224,6 +1243,8 @@ function renderFullSide() {
       ${up.map((id, i) => miniRow(byId.get(id), { up: i })).join("") || '<p style="color:#ffffffa6">Nothing else queued.</p>'}</div>`;
     return;
   }
+  if (ui.fullMode === "fx") { side.innerHTML = fxPanel(); bindFxPanel(side); return; }
+  if (ui.fullMode === "info") { side.innerHTML = infoPanel(t); return; }
   if (ui.fullMode !== "lyrics") { side.innerHTML = ""; return; }
   const ly = parseLyrics(S.lyrics[t.id]);
   if (!ly) {
@@ -1233,7 +1254,8 @@ function renderFullSide() {
   }
   side.innerHTML = `<div class="lyrics ${ly.synced ? "" : "unsynced"}">${ly.lines.map((l, i) =>
     `<p class="ly ${l.text ? "" : "gap"}" data-i="${i}" ${l.t != null ? `data-t="${l.t}"` : ""}>${l.text ? esc(l.text) : "♪ ♪ ♪"}</p>`).join("")}
-    <p style="margin-top:40px"><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">${icon("edit")} Edit lyrics</button></p></div>`;
+    <p style="margin-top:40px"><button class="pill-btn ghost" data-act="edit-lyrics" data-tid="${t.id}">${icon("edit")} Edit lyrics</button></p></div>
+    ${isMobile() ? `<div class="ly-side"><button class="gbtn glass sm" data-act="edit-lyrics" data-tid="${t.id}" aria-label="Edit lyrics">${icon("edit")}</button><button class="gbtn glass sm" data-act="fs-mode" data-v="fx" aria-label="Lyrics delay">${icon("timer")}</button></div>` : ""}`;
   const box = $(".lyrics", side);
   const mark = () => (ui.userScrolledLyrics = Date.now());
   box.addEventListener("wheel", mark, { passive: true });
@@ -1249,7 +1271,7 @@ function refreshFullControls() {
   if (pp) pp.innerHTML = icon(engine.paused ? "play" : "pause");
   $('.fs-ctl [data-act="shuffle"]', el)?.classList.toggle("on", Q.shuffle);
   const r = $('.fs-ctl [data-act="repeat"]', el);
-  if (r) { r.classList.toggle("on", Q.repeat !== "off"); r.innerHTML = icon("repeat") + (Q.repeat === "one" ? '<span class="one" style="position:absolute;top:-4px;right:-6px;font-size:10px;font-weight:800">1</span>' : ""); }
+  if (r) { r.classList.toggle("on", Q.repeat !== "off"); r.innerHTML = Q.repeat === "one" ? icon("repeatOne") : icon("repeat"); }
   sliders.fsvol?.paint(engine.muted ? 0 : engine.volume);
 }
 
@@ -1259,13 +1281,14 @@ function refreshFullTime(force = false) {
   const a = $(".fs-times .a", el), b = $(".fs-times .b", el);
   if (!a) return;
   a.textContent = fmt(ui.waveDrag ?? t);
-  b.textContent = "-" + fmt(d - t);
+  b.textContent = "-" + fmt(d - (ui.waveDrag ?? t));
   drawWave(force);
+  if (sliders.fsseek && ui.waveDrag == null && $(".slider.fsseek", el)) sliders.fsseek.paint(d ? t / d : 0);
   // lyrics
   const ly = ui.lyricsParsed;
   const box = $(".lyrics", el);
   if (ui.fullMode === "lyrics" && ly?.synced && box) {
-    const idx = activeLine(ly, t);
+    const idx = activeLine(ly, t - S.settings.lyricsDelay);
     if (idx !== ui.lastLine || force) {
       ui.lastLine = idx;
       $$(".ly", box).forEach((p, i) => {
@@ -1587,6 +1610,7 @@ function settingsModal() {
     <div class="row"><div class="lbl"><b>Sleep timer</b><small>${ui.sleepAt ? "Stops at " + new Date(ui.sleepAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ui.sleepEndOfTrack ? "Stops when this song ends" : "Off"}</small></div><div class="seg" data-seg="sleep">${[["off", "Off"], ["15", "15m"], ["30", "30m"], ["60", "1h"], ["end", "End of song"]].map(([v, l]) => `<button data-v="${v}" class="${(v === "off" && !ui.sleepAt && !ui.sleepEndOfTrack) || (v === "end" && ui.sleepEndOfTrack) ? "on" : ""}">${l}</button>`).join("")}</div></div>
     <div class="row"><div class="lbl"><b>Visualizer</b><small>Spectrum bars in the full-screen player</small></div><button class="switch ${st.visualizer ? "on" : ""}" data-sw="visualizer"></button></div>
     <div class="row"><div class="lbl"><b>Accent colour</b></div><div class="swatches">${["#fa2d48", "#1ed760", "#ff9f0a", "#bf5af2", "#0a84ff", "#ffd60a", "#ffffff"].map((c) => `<button class="swatch ${st.accent === c ? "on" : ""}" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join("")}</div></div>
+    <div class="row"><div class="lbl"><b>Liquid glass</b><small>Material, frost, tint and refraction</small></div><button class="pill-btn ghost" data-act="glass">Customize ${icon("chevRight")}</button></div>
     <h3>Equalizer</h3>
     <div class="row" style="padding-top:0"><div class="lbl"><small>Works on everything you play. Boosts are given automatic headroom so they don't clip.</small></div><button class="switch ${st.eqEnabled ? "on" : ""}" data-sw="eqEnabled"></button></div>
     <div class="seg" data-seg="preset" style="margin-bottom:8px">${Object.keys(EQ_PRESETS).map((p) => `<button class="${st.eqPreset === p ? "on" : ""}" data-v="${p}">${p}</button>`).join("")}</div>
@@ -1888,6 +1912,20 @@ document.addEventListener("click", (e) => {
       case "jump": jumpTo(a); return;
       case "credits": showCredits(byId.get(a.dataset.tid)); return;
       case "music-permission": android?.requestMusicPermission(); return;
+      case "start-radio": playContext("radio:track:" + a.dataset.tid); toast("Starting a station from this song"); return;
+      case "download-ctx": { const c = coll(a.dataset.ctx); downloadIds(c.ids, c.name); return; }
+      case "undownload-ctx": removeDownloads(coll(a.dataset.ctx).ids); return;
+      case "download-track": downloadIds([a.dataset.tid], byId.get(a.dataset.tid).title); return;
+      case "undownload-track": removeDownloads([a.dataset.tid]); return;
+      case "fav-artist": {
+        const n = a.dataset.v, on = !S.favArtists.includes(n);
+        S.favArtists = on ? [...S.favArtists, n] : S.favArtists.filter((x) => x !== n);
+        save(); toast(on ? `Added ${n} to your favourites` : `Removed ${n} from your favourites`); renderView(false); return;
+      }
+      case "artist-about": $(".a-about")?.scrollIntoView({ behavior: "smooth", block: "center" }); return;
+      case "more-text": a.classList.toggle("clamp"); return;
+      case "fs-goto-album": { const t = curTrack(); closeFull(); go(`#/album/${enc(t.album)}`); return; }
+      case "glass": $("#modal-root").innerHTML = ""; go("#/glass"); return;
     }
     return;
   }
@@ -2032,13 +2070,15 @@ document.addEventListener("drop", (e) => {
 $("#file-input").addEventListener("change", (e) => { importFiles(e.target.files); e.target.value = ""; });
 
 /* ------------------------------------------------------------------ phone chrome */
+const TABS = ["home", "new", "radio", "library", "search"];
 function renderTabbar() {
   const r = route().name;
-  if (["home", "search", "library"].includes(r)) ui.tab = r;
+  if (TABS.includes(r)) ui.tab = r;
   const tab = ui.tab || "home";
   const b = (id, href, ic, icOn, label) =>
-    `<button class="tab ${tab === id ? "on" : ""}" data-act="tab" data-href="${href}">${icon(tab === id ? icOn : ic)}<span>${label}</span></button>`;
-  $("#tabbar").innerHTML = b("home", "#/", "home", "homeFill", "Home") + b("search", "#/search/", "search", "searchBold", "Search") + b("library", "#/library", "library", "library", "Your Library");
+    `<button class="tab ${tab === id ? "on" : ""}" data-act="tab" data-href="${href}" aria-label="${label}">${icon(tab === id ? icOn : ic)}<span>${label}</span></button>`;
+  $("#tabbar").innerHTML = `<div class="tabs glass">${b("home", "#/", "home", "homeFill", "Home") + b("new", "#/new", "newTab", "newTabFill", "New") + b("radio", "#/radio", "radio", "radioFill", "Radio") +
+    b("library", "#/library", "library", "libraryFill", "Library") + b("search", "#/search/", "search", "searchBold", "Search")}</div>`;
 }
 window.addEventListener("hashchange", renderTabbar);
 
@@ -2046,7 +2086,7 @@ window.addEventListener("hashchange", renderTabbar);
 function swipe(el, { onMove, onEnd, axis }) {
   let x0, y0, active = false, locked = null;
   el.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 1 || e.target.closest(".slider, .wave, .lyrics, .fs-queue, .fs-right")) return;
+    if (e.touches.length !== 1 || e.target.closest(".slider, .wave, .lyrics, .fs-queue, .fs-right, .grange, .mfs-tabs")) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; active = true; locked = null;
   }, { passive: true });
   el.addEventListener("touchmove", (e) => {
@@ -2098,6 +2138,7 @@ window.addEventListener("resize", () => {
   if (isMobile() === wasMobile) return;
   wasMobile = isMobile();
   closeMenu();
+  refreshBarTrack();
   renderSidebar();
   renderView(false);
   if (ui.fullOpen) renderFull();
@@ -2286,6 +2327,500 @@ if (android) {
 }
 
 /* ------------------------------------------------------------------ boot */
+/* ------------------------------------------------------------------ liquid glass */
+// Glass is backdrop blur + saturation + a tinted film + a specular rim (CSS), plus, on Chromium
+// (Android's WebView, Chrome), real refraction: an SVG displacement map per glass shape that
+// bends whatever is behind the edge of the pane.
+const canRefract = /\bChrom(e|ium)\/\d+/.test(navigator.userAgent) && !/CriOS/.test(navigator.userAgent);
+const glassFilters = new Set();
+const glassSeen = new WeakSet();
+let glassRO = null, glassQueued = false;
+
+function applyGlass() {
+  const g = S.settings.glass, r = document.documentElement;
+  r.dataset.glass = g.material;
+  r.classList.toggle("lg-refract", g.material === "quality" && g.refract && canRefract);
+  r.classList.toggle("lg-noblur", !g.frost || g.material === "fastest");
+  r.style.setProperty("--g-blur", (g.frost ? Math.max(1, g.blur * 2.5) : 0) + "px");
+  r.style.setProperty("--g-sat", (1 + g.colour / 100).toFixed(2));
+  const a = g.film / 100;
+  r.style.setProperty("--g-fill", g.tint == null
+    ? `rgba(255,255,255,${(0.05 + a * 0.2).toFixed(3)})`
+    : `hsla(${g.tint},90%,62%,${(0.06 + a * 0.4).toFixed(3)})`);
+  r.style.setProperty("--g-fill-fast", g.tint == null
+    ? `rgba(58,58,62,${(0.86).toFixed(2)})`
+    : `hsla(${g.tint},35%,${20 + a * 14}%,0.9)`);
+  queueGlass();
+}
+
+function glassFilter(w, h, rad) {
+  w = Math.round(w); h = Math.round(h);
+  rad = Math.round(Math.min(rad, w / 2, h / 2));
+  const id = `lg-${w}-${h}-${rad}`;
+  if (glassFilters.has(id)) return id;
+  glassFilters.add(id);
+  const sc = 0.5, cw = Math.max(2, Math.round(w * sc)), ch = Math.max(2, Math.round(h * sc));
+  const cv = document.createElement("canvas");
+  cv.width = cw; cv.height = ch;
+  const cx = cv.getContext("2d"), img = cx.createImageData(cw, ch), d = img.data;
+  const band = Math.max(6, Math.min(rad || 12, Math.min(w, h) / 2) * 0.95);
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const lx = (x + 0.5) / sc - w / 2, ly = (y + 0.5) / sc - h / 2;
+      const qx = Math.abs(lx) - (w / 2 - rad), qy = Math.abs(ly) - (h / 2 - rad);
+      let dist, nx, ny;
+      if (qx > 0 && qy > 0) {
+        const L = Math.hypot(qx, qy) || 1;
+        dist = rad - L; nx = (qx / L) * Math.sign(lx); ny = (qy / L) * Math.sign(ly);
+      } else if (qx > qy) { dist = w / 2 - Math.abs(lx); nx = Math.sign(lx); ny = 0; }
+      else { dist = h / 2 - Math.abs(ly); nx = 0; ny = Math.sign(ly); }
+      const k = dist < band ? Math.pow(1 - Math.max(dist, 0) / band, 2.2) : 0;
+      const o = (y * cw + x) * 4;
+      d[o] = 128 + nx * k * 127; d[o + 1] = 128 + ny * k * 127; d[o + 2] = 128; d[o + 3] = 255;
+    }
+  }
+  cx.putImageData(img, 0, 0);
+  const scale = clamp(Math.min(w, h) * 0.5, 14, 56);
+  let defs = $("#lg-defs");
+  if (!defs) {
+    document.body.insertAdjacentHTML("beforeend", '<svg id="lg-defs" width="0" height="0" style="position:absolute" aria-hidden="true"></svg>');
+    defs = $("#lg-defs");
+  }
+  defs.insertAdjacentHTML("beforeend", `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB">
+    <feImage href="${cv.toDataURL()}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>
+    <feDisplacementMap in="SourceGraphic" in2="m" scale="${scale}" xChannelSelector="R" yChannelSelector="G"/></filter>`);
+  return id;
+}
+
+function refreshGlass() {
+  glassQueued = false;
+  if (!document.documentElement.classList.contains("lg-refract")) return;
+  if (!glassRO) glassRO = new ResizeObserver(() => queueGlass());
+  for (const el of $$(".glass")) {
+    if (!glassSeen.has(el)) { glassSeen.add(el); glassRO.observe(el); }
+    const w = el.offsetWidth, h = el.offsetHeight;
+    if (!w || !h) continue;
+    const rad = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+    el.style.setProperty("--lg", `url(#${glassFilter(w, h, rad)})`);
+  }
+}
+function queueGlass() {
+  if (glassQueued) return;
+  glassQueued = true;
+  requestAnimationFrame(refreshGlass);
+}
+new MutationObserver(queueGlass).observe(document.documentElement, { childList: true, subtree: true });
+
+function viewGlass() {
+  setPageColor("#1c1c1e");
+  const g = S.settings.glass;
+  const mats = [["fastest", "Fastest", "Tinted panes, no blur. Easiest on the battery."], ["balanced", "Balanced", "Frosted blur."], ["quality", "Quality", "Frosted blur with refraction at the edges."]];
+  const tints = [null, 220, 0, 30, 52, 130, 188, 215, 270, 310];
+  const rng = (k, min, max, step, val, label) => `<div class="g-row"><div class="g-l">${label}</div><span class="g-v" data-gv="${k}"></span></div>
+    <input type="range" class="grange" data-gk="${k}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  return `<div class="glass-page view-pad">
+    <div class="g-head"><button class="gbtn glass" data-act="m-back" aria-label="Back">${icon("back")}</button><h1>Glass</h1></div>
+    <div class="g-preview"><div class="g-stripes"></div>
+      <div class="g-mini glass"><span class="g-art"></span><span class="g-lines"><i></i><i></i></span>${icon("play")}</div>
+      <div class="g-tabs glass">${[["homeFill", "Home"], ["newTab", "New"], ["radio", "Radio"], ["library", "Library"], ["search", "Search"]].map(([ic, l], i) => `<span class="${i ? "" : "on"}">${icon(ic)}<small>${l}</small></span>`).join("")}</div></div>
+    <h3 class="g-sec">Material</h3>
+    <div class="g-card">${mats.map(([v, l, d]) => `<button class="g-opt ${g.material === v ? "on" : ""}" data-gmat="${v}"><span><b>${l}</b><small>${d}</small></span>${g.material === v ? icon("check") : ""}</button>`).join("")}
+      <div class="g-row sw"><span class="g-ic">${icon("sparkle")}</span><div class="g-l">Liquid refraction${canRefract ? "" : "<small>Not supported in this browser</small>"}</div><button class="switch ${g.refract ? "on" : ""}" data-gsw="refract" ${g.material === "quality" && canRefract ? "" : "disabled"}></button></div>
+      <div class="g-row sw"><span class="g-ic">${icon("snow")}</span><div class="g-l">Frost</div><button class="switch ${g.frost ? "on" : ""}" data-gsw="frost" ${g.material === "fastest" ? "disabled" : ""}></button></div>
+      <div class="g-block"><span class="g-ic">${icon("drop")}</span>${rng("colour", 0, 150, 1, g.colour, "Colour")}</div>
+      <div class="g-block"><span class="g-ic">${icon("aperture")}</span>${rng("blur", 0, 16, 1, g.blur, "Frost")}</div>
+    </div>
+    <h3 class="g-sec">Colour</h3>
+    <div class="g-card">
+      <div class="g-row"><span class="g-ic">${icon("palette")}</span><div class="g-l">Tint</div><span class="g-v">${g.tint == null ? "None" : g.tint + "°"}</span></div>
+      <input type="range" class="grange hue" data-gk="tint" min="0" max="359" step="1" value="${g.tint ?? 0}">
+      <div class="g-swatches">${tints.map((h) => `<button class="${g.tint === h ? "on" : ""}" data-gtint="${h ?? ""}" style="background:${h == null ? "linear-gradient(135deg,#fff 45%,#999 50%,#fff 55%)" : `hsl(${h},80%,60%)`}" aria-label="${h == null ? "No tint" : "Hue " + h}"></button>`).join("")}</div>
+      <div class="g-block"><span class="g-ic">${icon("film")}</span>${rng("film", 0, 100, 1, g.film, "Film")}</div>
+    </div>
+    <p class="g-note">Glass applies to the tab bar, the mini player and the full-screen player.</p>
+  </div>`;
+}
+
+function bindGlassPage() {
+  const page = $(".glass-page");
+  if (!page) return;
+  const g = S.settings.glass;
+  const fmtV = { colour: (v) => v + "%", blur: (v) => v + " dp", film: (v) => v + "%" };
+  const paint = () => {
+    $$(".grange", page).forEach(paintRange);
+    $$("[data-gv]", page).forEach((s) => (s.textContent = fmtV[s.dataset.gv](g[s.dataset.gv])));
+  };
+  page.addEventListener("input", (e) => {
+    const k = e.target.dataset.gk;
+    if (!k) return;
+    g[k] = +e.target.value;
+    if (k === "tint") $$("[data-gtint]", page).forEach((b) => b.classList.remove("on"));
+    applyGlass(); paint();
+  });
+  page.addEventListener("change", () => save());
+  page.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-gmat],[data-gsw],[data-gtint]");
+    if (!b) return;
+    if (b.dataset.gmat) g.material = b.dataset.gmat;
+    if (b.dataset.gsw) g[b.dataset.gsw] = !g[b.dataset.gsw];
+    if (b.dataset.gtint != null) g.tint = b.dataset.gtint === "" ? null : +b.dataset.gtint;
+    applyGlass(); save(); renderView(false);
+  });
+  paint();
+}
+
+/** Range inputs paint their filled part from --p. */
+function paintRange(r) {
+  const p = ((r.value - r.min) / (r.max - r.min)) * 100;
+  r.style.setProperty("--p", p + "%");
+}
+
+/* ------------------------------------------------------------------ New and Radio */
+function viewNew() {
+  const byDate = tracks.slice().sort((a, b) => (b.added || "").localeCompare(a.added || ""));
+  const latest = byDate[0];
+  setPageColor(latest ? trackArt(latest).color : "#222");
+  const albums = [...new Set(byDate.map((t) => t.album))].map((n) => coll("album:" + n)).filter(Boolean);
+  const hero = latest ? coll("album:" + latest.album) : null;
+  return `<div class="page-bg"></div><div class="view-pad m-page">
+    <h1 class="m-title">New</h1>
+    ${hero ? `<div class="new-hero" data-href="${hero.href}"><img src="${hero.art.url}" alt=""><div class="nh-txt"><small>Latest release</small><b>${esc(hero.name)}</b><span>${esc(hero.owner)} · ${hero.kind}</span></div>${playBtn(hero.key)}</div>` : ""}
+    ${byDate.length ? `<div class="shelf"><div class="shelf-head"><h2>Latest songs</h2></div>${trackTable({ key: "mix:fresh", ids: byDate.slice(0, 10).map((t) => t.id) }, { compact: true })}</div>` : `<div class="empty"><h3>Nothing new yet</h3></div>`}
+    ${shelf("New releases", albums.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })))}
+  </div>`;
+}
+
+function stationIds(seed) {
+  const all = tracks.slice();
+  const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  const day = new Date().toDateString();
+  const score = (t) => (hash(t.id + seed + day) % 1000) / 1000 - Math.min(plays(t.id), 20) * 0.02;
+  let first = [];
+  if (seed.startsWith("artist:")) first = all.filter((t) => artistsOf(t).includes(seed.slice(7)));
+  else if (seed.startsWith("album:")) first = all.filter((t) => t.album === seed.slice(6));
+  else if (seed.startsWith("track:")) {
+    const t0 = byId.get(seed.slice(6));
+    first = t0 ? [t0, ...all.filter((t) => t !== t0 && (t.album === t0.album || artistsOf(t).some((a) => artistsOf(t0).includes(a))))] : [];
+  }
+  const firstSet = new Set(first);
+  const head = seed.startsWith("track:") ? first.slice(0, 1).concat(first.slice(1).sort((a, b) => score(a) - score(b))) : first.sort((a, b) => score(a) - score(b));
+  const rest = all.filter((t) => !firstSet.has(t)).sort((a, b) => score(a) - score(b));
+  return [...head, ...rest].map((t) => t.id);
+}
+
+function stationName(seed) {
+  if (!seed) return "Your Station";
+  if (seed.startsWith("track:")) return (byId.get(seed.slice(6))?.title || "Song") + " Station";
+  return seed.slice(seed.indexOf(":") + 1) + " Radio";
+}
+
+function viewRadio() {
+  setPageColor("#3a1020");
+  const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat);
+  const albums = allAlbums().filter((a) => !a.single);
+  const station = (seed, art, sub) => `<button class="station" data-act="play-ctx" data-ctx="radio:${esc(seed)}">
+      <span class="st-art"><img src="${art}" alt=""><span class="st-badge glass">${icon("radio")}</span></span>
+      <b>${esc(stationName(seed))}</b><small>${esc(sub)}</small></button>`;
+  const first = tracks[0];
+  return `<div class="page-bg"></div><div class="view-pad m-page">
+    <h1 class="m-title">Radio</h1>
+    ${tracks.length ? `<button class="radio-hero" data-act="play-ctx" data-ctx="radio:">
+      <span class="rh-bg" style="background-image:url(${trackArt(first).url})"></span>
+      <span class="rh-txt"><small>${icon("radio")} Live from your library</small><b>Your Station</b><span>Endless mix of everything you have, the songs you play most come up less often.</span></span>
+      <span class="rh-play">${icon("play")}</span></button>` : `<div class="empty"><h3>No songs yet</h3></div>`}
+    ${artists.length ? `<div class="shelf"><div class="shelf-head"><h2>Artist stations</h2></div><div class="stations">${artists.map((a) => station("artist:" + a.name, artistArt(a.name).url, "Songs by and with " + a.name)).join("")}</div></div>` : ""}
+    ${albums.length ? `<div class="shelf"><div class="shelf-head"><h2>Album stations</h2></div><div class="stations">${albums.map((a) => station("album:" + a.name, albumArt(a.name).url, "Starts with " + a.name)).join("")}</div></div>` : ""}
+  </div>`;
+}
+
+/* ------------------------------------------------------------------ offline downloads */
+const AUDIO_CACHE = "nocturne-audio-v1";
+const isRemote = (t) => { try { return new URL(t.src, location.href).origin !== location.origin; } catch { return false; } };
+const isDownloaded = (id) => S.downloads.includes(id);
+let downloading = false;
+
+async function hydrateDownloads() {
+  if (!("caches" in window) || !S.downloads.length) return;
+  try {
+    const cache = await caches.open(AUDIO_CACHE);
+    for (const id of S.downloads) {
+      const t = byId.get(id);
+      if (!t) continue;
+      for (const url of [t.src, t.lossless].filter(Boolean)) {
+        const res = await cache.match(url);
+        if (res) engine.offline.set(url, URL.createObjectURL(await res.blob()));
+      }
+    }
+  } catch { /* storage unavailable */ }
+}
+
+async function downloadIds(ids, label) {
+  if (!("caches" in window)) return toast("Downloads aren't available here");
+  if (downloading) return toast("Already downloading");
+  const todo = ids.map((id) => byId.get(id)).filter((t) => t && isRemote(t) && !isDownloaded(t.id));
+  if (!todo.length) return toast(ids.every(isDownloaded) ? "Already downloaded" : "These songs are already on this device");
+  downloading = true;
+  const cache = await caches.open(AUDIO_CACHE);
+  let done = 0;
+  try {
+    for (const t of todo) {
+      toast(`Downloading ${done + 1} of ${todo.length}…`);
+      const url = engine.lossless && t.lossless ? t.lossless : t.src;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status);
+      const blob = await res.blob();
+      await cache.put(url, new Response(blob, { headers: { "Content-Type": blob.type || "audio/mpeg" } }));
+      engine.offline.set(url, URL.createObjectURL(blob));
+      S.downloads.push(t.id);
+      done++;
+      save();
+    }
+    toast(`${label} downloaded`);
+  } catch {
+    toast(done ? `Downloaded ${done} of ${todo.length} — check your connection` : "Download failed — check your connection");
+  }
+  downloading = false;
+  refreshAll();
+}
+
+async function removeDownloads(ids) {
+  const cache = "caches" in window ? await caches.open(AUDIO_CACHE) : null;
+  for (const id of ids) {
+    const t = byId.get(id);
+    if (!t) continue;
+    for (const url of [t.src, t.lossless].filter(Boolean)) {
+      const b = engine.offline.get(url);
+      if (b) { engine.offline.delete(url); URL.revokeObjectURL(b); }
+      await cache?.delete(url);
+    }
+  }
+  S.downloads = S.downloads.filter((id) => !ids.includes(id));
+  save();
+  toast("Removed download");
+  refreshAll();
+}
+
+/* ------------------------------------------------------------------ phone pages */
+function mobileCollection(c, body) {
+  const key = c.key;
+  const first = byId.get(c.ids[0]);
+  const date = c.type === "album" && first?.added ? new Date(first.added).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
+  const total = c.ids.reduce((s, id) => s + byId.get(id).duration, 0);
+  const sub = [c.kind, date || plural(c.ids.length, "song"), c.ids.length ? fmtLong(total) : ""].filter(Boolean).join(" · ");
+  const remote = c.ids.some((id) => isRemote(byId.get(id)));
+  const allDl = c.ids.length && c.ids.every((id) => !isRemote(byId.get(id)) || isDownloaded(id));
+  const about = c.desc || (c.type === "album" ? first?.comment : "") || "";
+  const isPl = c.type === "playlist";
+  return `<div class="page-bg strong"></div>
+    <div class="m-hero">
+      <img class="art" src="${c.art.url}" alt="">
+      <h1 ${isPl ? 'contenteditable="true" data-edit="name" spellcheck="false"' : ""}>${esc(c.name)}</h1>
+      ${c.owner ? `<div class="m-owner">${c.type === "album" ? `<a href="#/artist/${enc(c.owner)}">${esc(c.owner)}</a>` : esc(c.owner)}</div>` : ""}
+      <div class="m-sub">${esc(sub)}</div>
+      ${c.ids.length ? `<div class="m-actions">
+        <button class="gbtn glass ${Q.shuffle && Q.ctxKey === key ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(key)}" aria-label="Shuffle">${icon("shuffle")}</button>
+        <button class="m-play" data-act="play-ctx" data-ctx="${esc(key)}">${icon(isCtxPlaying(key) ? "pause" : "play")}<span>${isCtxPlaying(key) ? "Pause" : "Play"}</span></button>
+        ${remote ? `<button class="gbtn glass ${allDl ? "on" : ""}" data-act="${allDl ? "undownload-ctx" : "download-ctx"}" data-ctx="${esc(key)}" aria-label="${allDl ? "Downloaded" : "Download"}">${icon(allDl ? "downloaded" : "download")}</button>`
+          : `<button class="gbtn glass" data-act="coll-menu" data-ctx="${esc(key)}" aria-label="More">${icon("more")}</button>`}
+      </div>` : ""}
+      ${isPl ? `<div class="m-about" contenteditable="true" data-edit="desc" data-ph="Add a description" spellcheck="false">${esc(c.playlist.description)}</div>` : about ? `<div class="m-about clamp" data-act="more-text">${esc(about)}<b>MORE</b></div>` : ""}
+    </div>
+    ${c.ids.length ? `<div class="m-songs-head"><h2>Songs</h2><button class="gbtn glass sm" data-act="coll-menu" data-ctx="${esc(key)}" aria-label="Options">${icon("sort")}</button></div>` : ""}
+    ${body}`;
+}
+
+function mobileArtist(name, c) {
+  const main = allAlbums().filter((a) => a.artist === name).map((a) => coll("album:" + a.name));
+  const appears = allAlbums().filter((a) => a.artist !== name && tracks.some((t) => t.album === a.name && artistsOf(t).includes(name))).map((a) => coll("album:" + a.name));
+  const totalPlays = c.ids.reduce((s, id) => s + plays(id), 0);
+  const fav = S.favArtists.includes(name);
+  const latest = [...main, ...appears].sort((a, b) => (byId.get(b.ids[0]).added || "").localeCompare(byId.get(a.ids[0]).added || ""))[0];
+  const top = { ...c, ids: c.ids.slice(0, 10) };
+  const minutes = Math.round(c.ids.reduce((s, id) => s + byId.get(id).duration, 0) / 60);
+  const about = `${name} has ${plural(c.ids.length, "song")} in your library across ${plural(main.length + appears.length, "release")}, about ${minutes} minutes of music.` +
+    (c.ids[0] ? ` Most played: ${byId.get(c.ids[0]).title}.` : "");
+  return `<div class="a-hero">
+      <div class="a-img" style="background-image:url(${c.art.url})"></div>
+      <h1 class="a-name">${esc(name)}</h1>
+      <div class="a-btns">
+        <button class="gbtn glass" data-act="artist-about" data-v="${esc(name)}" aria-label="About">${icon("info")}</button>
+        <button class="a-play" data-act="play-ctx" data-ctx="${esc(c.key)}" aria-label="Play">${icon(isCtxPlaying(c.key) ? "pause" : "play")}</button>
+        <button class="gbtn glass ${fav ? "on" : ""}" data-act="fav-artist" data-v="${esc(name)}" aria-label="Favourite">${icon(fav ? "starFill" : "star")}</button>
+      </div>
+      <div class="a-pill glass">${icon("wave")} ${totalPlays.toLocaleString()} plays by you · ${plural(c.ids.length, "song")}</div>
+    </div>
+    <div class="view-pad a-body">
+      ${latest ? `<div class="a-latest" data-href="${latest.href}"><img src="${latest.art.url}" alt=""><div><small>${new Date(byId.get(latest.ids[0]).added || Date.now()).getFullYear()}</small><b>${esc(latest.name)}</b><small>${plural(latest.ids.length, "song")}</small></div>
+        <button class="icon-btn" data-act="like-all" data-ctx="${esc(latest.key)}" aria-label="Save">${icon(latest.ids.every(isLiked) ? "check" : "plus")}</button></div>` : ""}
+      <h2 class="a-h">About</h2><p class="a-about">${esc(about)}</p>
+      <div class="m-songs-head flush"><h2>Top Songs</h2><button class="gbtn glass sm" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" aria-label="Shuffle">${icon("shuffle")}</button></div>
+    </div>
+    ${trackTable(top, { compact: true })}
+    <div class="view-pad" style="padding-top:28px">
+      ${shelf("Albums", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} · ${a.kind}` })))}
+      ${shelf("Appears on", appears.map((a) => card(a)))}
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ phone full-screen player */
+const FS_TABS = [["none", "disc", "Artwork"], ["lyrics", "lyrics", "Lyrics"], ["queue", "queue", "Up next"], ["fx", "sliders", "Effects"], ["info", "info", "Info"]];
+const FX_PRESETS = [
+  { name: "Original", speed: 1, pitch: 0, reverb: 0 },
+  { name: "Slowed + Reverb", speed: 0.85, pitch: -2.8, reverb: 0.45 },
+  { name: "Sped Up", speed: 1.25, pitch: 3.9, reverb: 0 },
+  { name: "Nightcore", speed: 1.2, pitch: 5, reverb: 0.1 },
+];
+
+function renderFullMobile() {
+  const t = curTrack();
+  const el = $("#full");
+  const art = trackArt(t);
+  const mode = FS_TABS.some(([v]) => v === ui.fullMode) ? ui.fullMode : "none";
+  ui.fullMode = mode;
+  const liked = isLiked(t.id);
+  const title = mode === "none" ? t.album : FS_TABS.find(([v]) => v === mode)[2];
+  el.innerHTML = `
+    <div class="fs-bg"><div style="background-image:url(${art.url})"></div><div style="background-image:url(${art.url})"></div><div style="background-image:url(${art.url})"></div></div>
+    <div class="fs-shade"></div>
+    <div class="mfs mode-${mode}" style="--art:url(${art.url})">
+      <div class="mfs-art"><img src="${art.url}" alt=""></div>
+      <canvas class="viz" ${S.settings.visualizer && mode === "none" ? "" : 'style="display:none"'}></canvas>
+      <div class="mfs-top">
+        <button class="gbtn glass" data-act="close-full" aria-label="Close">${icon("chevDown")}</button>
+        <div class="mfs-title">${esc(title)}</div>
+        <button class="gbtn glass" data-act="track-menu" data-tid="${t.id}" aria-label="More">${icon("more")}</button>
+      </div>
+      <div class="mfs-panel fs-right"></div>
+      ${mode === "none" ? `<button class="mfs-pill glass ${S.settings.visualizer ? "on" : ""}" data-act="fs-viz">${icon("wave")}<span>${S.settings.visualizer ? "Hide visualizer" : "Show visualizer"}</span></button>` : ""}
+      <div class="mfs-card glass">
+        <div class="tt" data-act="fs-goto-album"><div class="name">${esc(t.title)}</div><div class="by">${esc(artistsOf(t).join(", "))}</div></div>
+        <button class="gbtn glass sm" data-act="start-radio" data-tid="${t.id}" aria-label="Start station">${icon("radio")}</button>
+        <button class="gbtn glass sm ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" aria-label="Like">${icon(liked ? "heartFill" : "heart")}</button>
+      </div>
+      <div class="mfs-scrub">${sliderHTML("fsseek")}<div class="fs-times"><span class="a">0:00</span><span class="mid">${engine.isLossless(t) ? `${icon("lossless")} Lossless` : ""}</span><span class="b">0:00</span></div></div>
+      <div class="mfs-ctl fs-ctl">
+        <button class="plain" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button>
+        <button class="gbtn glass mid" data-act="prev" aria-label="Previous">${icon("prev")}</button>
+        <button class="gbtn glass big" data-act="toggle" aria-label="Play">${icon("play")}</button>
+        <button class="gbtn glass mid" data-act="next" aria-label="Next">${icon("next")}</button>
+        <button class="plain" data-act="repeat" aria-label="Repeat">${icon("repeat")}</button>
+      </div>
+      <div class="mfs-tabs glass">${FS_TABS.map(([v, ic, l]) => `<button class="${mode === v ? "on" : ""}" data-act="fs-mode" data-v="${v}" aria-label="${l}">${icon(ic)}</button>`).join("")}</div>
+    </div>`;
+  sliders.fsseek = bindSlider($(".slider.fsseek", el), {
+    get: () => (engine.duration ? engine.currentTime / engine.duration : 0),
+    onInput: (v) => { ui.waveDrag = v * engine.duration; refreshFullTime(); },
+    onCommit: (v) => { ui.waveDrag = null; engine.seek(v * engine.duration); },
+    label: (v) => fmt(v * engine.duration),
+    step: 0.02,
+  });
+  renderFullSide();
+  refreshFullControls();
+  refreshFullTime(true);
+}
+
+function fxPanel() {
+  const st = S.settings;
+  const presets = [...FX_PRESETS, ...S.fxPresets];
+  const same = (p) => Math.abs(p.speed - st.speed) < 0.005 && Math.abs(p.pitch - st.pitch) < 0.05 && Math.abs(p.reverb - st.reverb) < 0.005;
+  const row = (k, label, min, max, step, val) => `<div class="fx-row"><span class="fx-l">${label}</span><span class="fx-v" data-fxv="${k}"></span><button class="fx-reset" data-fxreset="${k}">Reset</button></div>
+    <input type="range" class="grange" data-fx="${k}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+  const sleepOn = (v) => (v === "off" && !ui.sleepAt && !ui.sleepEndOfTrack) || (v === "end" && ui.sleepEndOfTrack) || (ui.sleepMins === +v && ui.sleepAt);
+  return `<div class="fx">
+    <div class="fx-h">Presets</div>
+    <div class="fx-presets">${presets.map((p, i) => `<button class="${same(p) ? "on" : ""}" data-fxpreset="${i}">${esc(p.name)}${i >= FX_PRESETS.length ? `<span class="x" data-fxdel="${i - FX_PRESETS.length}" aria-label="Delete">${icon("close")}</span>` : ""}</button>`).join("")}
+      <button data-fxsave>${icon("plus")} Save</button></div>
+    ${row("speed", "Speed", 0.5, 2, 0.01, st.speed)}
+    ${row("pitch", "Pitch", -12, 12, 0.1, st.pitch)}
+    ${engine.pitchUnavailable ? `<p class="fx-note">Pitch shifting isn't supported on this device.</p>` : ""}
+    ${row("reverb", "Reverb", 0, 1, 0.01, st.reverb)}
+    ${row("lyricsDelay", "Lyrics delay", -3, 3, 0.05, st.lyricsDelay)}
+    <div class="fx-h" style="margin-top:22px">Sleep timer</div>
+    <div class="fx-chips">${[["off", "Off"], ["5", "5 min"], ["15", "15 min"], ["30", "30 min"], ["45", "45 min"], ["end", "End of song"]].map(([v, l]) => `<button class="${sleepOn(v) ? "on" : ""}" data-sleep="${v}">${l}</button>`).join("")}</div>
+    <button class="fx-more" data-act="settings">${icon("equalizer")} Equalizer, crossfade &amp; more</button>
+  </div>`;
+}
+
+const FX_FMT = {
+  speed: (v) => (+v).toFixed(2) + "×",
+  pitch: (v) => (v > 0 ? "+" : "") + (+v).toFixed(1) + " st",
+  reverb: (v) => Math.round(v * 100) + "%",
+  lyricsDelay: (v) => (v > 0 ? "+" : "") + (+v).toFixed(2) + " s",
+};
+const FX_DEFAULT = { speed: 1, pitch: 0, reverb: 0, lyricsDelay: 0 };
+
+function setFx(k, v, { persist = true } = {}) {
+  const st = S.settings;
+  st[k] = v;
+  if (k === "speed") engine.setSpeed(v);
+  if (k === "pitch") engine.setPitch(v);
+  if (k === "reverb") engine.setReverb(v);
+  if (k === "lyricsDelay") ui.lastLine = -2;
+  if (persist) save();
+}
+
+function bindFxPanel(side) {
+  const st = S.settings;
+  const paint = () => {
+    $$("[data-fx]", side).forEach((r) => { r.value = st[r.dataset.fx]; paintRange(r); });
+    $$("[data-fxv]", side).forEach((s) => (s.textContent = FX_FMT[s.dataset.fxv](st[s.dataset.fxv])));
+  };
+  side.addEventListener("input", (e) => {
+    const k = e.target.dataset.fx;
+    if (!k) return;
+    let v = +e.target.value;
+    if (k === "speed" && Math.abs(v - 1) < 0.03) v = 1;
+    if (k === "pitch" && Math.abs(v) < 0.25) v = 0;
+    if (k === "lyricsDelay" && Math.abs(v) < 0.08) v = 0;
+    setFx(k, v, { persist: false });
+    paint();
+  });
+  side.addEventListener("change", () => { save(); renderFullSide(); });
+  side.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fxreset],[data-fxpreset],[data-fxsave],[data-fxdel],[data-sleep]");
+    if (!b) return;
+    e.stopPropagation();
+    if (b.dataset.fxdel != null) { S.fxPresets.splice(+b.dataset.fxdel, 1); save(); }
+    else if (b.dataset.fxreset) setFx(b.dataset.fxreset, FX_DEFAULT[b.dataset.fxreset]);
+    else if (b.dataset.fxpreset != null) {
+      const p = [...FX_PRESETS, ...S.fxPresets][+b.dataset.fxpreset];
+      setFx("speed", p.speed); setFx("pitch", p.pitch); setFx("reverb", p.reverb);
+    } else if (b.dataset.fxsave != null) {
+      const name = `Preset ${S.fxPresets.length + 1}`;
+      S.fxPresets.push({ name, speed: st.speed, pitch: st.pitch, reverb: st.reverb });
+      save();
+      toast(`Saved as “${name}”`);
+    } else if (b.dataset.sleep) {
+      const v = b.dataset.sleep;
+      ui.sleepAt = null; ui.sleepEndOfTrack = false; ui.sleepMins = null;
+      if (v === "end") ui.sleepEndOfTrack = true;
+      else if (v !== "off") { ui.sleepAt = Date.now() + +v * 60000; ui.sleepMins = +v; }
+      toast(v === "off" ? "Sleep timer off" : v === "end" ? "Will stop at the end of this song" : `Sleep timer set for ${v} minutes`);
+    }
+    renderFullSide();
+  });
+  paint();
+}
+
+function infoPanel(t) {
+  const lossless = engine.isLossless(t);
+  const rows = [
+    ["Title", esc(t.title)],
+    ["Artist", byline(t)],
+    ["Album", `<a href="#/album/${enc(t.album)}" data-act="fs-goto-album">${esc(t.album)}</a>`],
+    ["Length", fmt(t.duration)],
+    ["Playing", lossless ? "FLAC · Lossless" : (t.src.split(".").pop() || "").split("?")[0].toUpperCase() || "Audio"],
+    ["Loudness", t.lufs != null ? `${t.lufs.toFixed(1)} LUFS${S.settings.soundCheck ? " · Sound Check on" : ""}` : "—"],
+    ["Plays", plays(t.id).toLocaleString()],
+    ["Added", t.added ? new Date(t.added).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "—"],
+    ["Offline", !isRemote(t) ? "On this device" : isDownloaded(t.id) ? "Downloaded" : "Streaming"],
+  ];
+  if (t.comment) rows.push(["Note", esc(t.comment)]);
+  return `<div class="info">${rows.map(([k, v]) => `<div class="info-row"><span>${k}</span><b>${v}</b></div>`).join("")}
+    ${isRemote(t) ? `<button class="fx-more" data-act="${isDownloaded(t.id) ? "undownload-track" : "download-track"}" data-tid="${t.id}">${icon(isDownloaded(t.id) ? "trash" : "download")} ${isDownloaded(t.id) ? "Remove download" : "Download for offline"}</button>` : ""}
+    <button class="fx-more" data-act="credits" data-tid="${t.id}">${icon("note")} Song credits</button></div>`;
+}
+
 function applyAccent() {
   document.documentElement.style.setProperty("--accent", S.settings.accent);
 }
@@ -2300,6 +2835,9 @@ async function boot() {
   engine.eqEnabled = st.eqEnabled;
   engine.eqGains = st.eqGains.slice();
   engine.crossfadeSeconds = st.crossfade;
+  engine.pitch = st.pitch;
+  engine.reverb = st.reverb;
+  applyGlass();
 
   let lib = { tracks: [] };
   try {
@@ -2311,6 +2849,7 @@ async function boot() {
   for (const rec of await store.allImported()) tracks.push(await trackFromImported(rec));
   tracks.forEach((t) => byId.set(t.id, t));
   await loadDeviceTracks();
+  await hydrateDownloads();
   // the main artist in the library is the "you" of this app
   const counts = {};
   lib.tracks.forEach((t) => (counts[t.artist] = (counts[t.artist] || 0) + 1));

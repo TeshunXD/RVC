@@ -57,6 +57,14 @@ installs an update over the app if it is signed with the same key.
 
 ## Features
 
+- **Phone design**: liquid-glass tab bar (Home, New, Radio, Library, Search), floating mini player, and a
+  full-screen player with Artwork / Lyrics / Up next / Effects / Info tabs. Glass is tunable under
+  Settings → Liquid glass (material, refraction, frost, tint, film). Icons are Phosphor (MIT).
+- **Effects**: speed, pitch (independent of speed), reverb, lyrics delay, sleep timer, and presets
+  (Slowed + Reverb, Sped Up, Nightcore, plus your own).
+- **Radio**: endless stations from your library, an artist, an album, or the song that's playing.
+- **Offline**: download an album or song from the stream build to keep it on the device.
+
 - **Library**: Liked Songs, playlists (create, rename inline, describe, drag to reorder,
   drag songs onto a playlist in the sidebar), albums, singles and artists. Filter, search and sort
   the sidebar. Collapse it to icons.

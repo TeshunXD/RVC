@@ -1,4 +1,4 @@
-// Audio engine: two decks (for crossfades) → 10-band EQ → analyser → volume.
+// Audio engine: two decks (for crossfades) → effects (pitch, reverb) → 10-band EQ → analyser → volume.
 // The engine plays what it is told; the queue logic lives in app.js.
 
 export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -49,6 +49,9 @@ export class Engine extends EventTarget {
     this.crossfading = false;
     this._nearEndFired = false;
     this.crossfadeSeconds = 0;
+    this.pitch = 0;   // semitones, tempo unchanged
+    this.reverb = 0;  // 0–1 wet mix
+    this.offline = new Map(); // remote URL → local blob URL for downloaded songs
     for (const d of this.decks) {
       d.el.addEventListener("ended", () => d === this.deck && !this.crossfading && this._emit("ended"));
       d.el.addEventListener("play", () => d === this.deck && this._emit("play"));
@@ -102,11 +105,30 @@ export class Engine extends EventTarget {
     node.connect(this.analyser);
     this.analyser.connect(this.master);
     this.master.connect(ctx.destination);
+    // effects: fxIn → [pitch] → post → dry + reverb → EQ
+    this.fxIn = ctx.createGain();
+    this.post = ctx.createGain();
+    this.dry = ctx.createGain();
+    this.wet = ctx.createGain();
+    this.convolver = ctx.createConvolver();
+    this.convolver.buffer = this._impulse(ctx, 3.2, 2.6);
+    this.fxIn.connect(this.post);
+    this.post.connect(this.dry).connect(this.preamp);
+    this.post.connect(this.convolver).connect(this.wet).connect(this.preamp);
+    this._applyReverb();
+    if (ctx.audioWorklet) {
+      ctx.audioWorklet.addModule(new URL("./pitch-worklet.js", import.meta.url)).then(() => {
+        this.shifter = new AudioWorkletNode(ctx, "pitch-shifter", { outputChannelCount: [2] });
+        this.fxIn.disconnect();
+        this.fxIn.connect(this.shifter).connect(this.post);
+        this._applyPitch();
+      }).catch(() => { this.pitchUnavailable = true; });
+    } else this.pitchUnavailable = true;
     for (const d of this.decks) {
       d.source = ctx.createMediaElementSource(d.el);
       d.level = ctx.createGain();
       d.fade = ctx.createGain();
-      d.source.connect(d.level).connect(d.fade).connect(this.preamp);
+      d.source.connect(d.level).connect(d.fade).connect(this.fxIn);
     }
     this.deck.fade.gain.value = 1;
     this.other.fade.gain.value = 0;
@@ -117,8 +139,41 @@ export class Engine extends EventTarget {
 
   srcFor(track) {
     const canFlac = !!this.deck.el.canPlayType("audio/flac");
-    return this.lossless && track.lossless && canFlac ? track.lossless : track.src;
+    const url = this.lossless && track.lossless && canFlac ? track.lossless : track.src;
+    return this.offline.get(url) || this.offline.get(track.src) || url;
   }
+
+  /** A synthetic hall: decaying stereo noise. */
+  _impulse(ctx, seconds, decay) {
+    const n = Math.round(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+    const pre = Math.round(ctx.sampleRate * 0.02);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      let lp = 0;
+      for (let i = pre; i < n; i++) {
+        const t = (i - pre) / (n - pre);
+        lp = lp * 0.55 + (Math.random() * 2 - 1) * 0.45; // darker tail
+        d[i] = lp * Math.pow(1 - t, decay);
+      }
+    }
+    return buf;
+  }
+
+  _applyReverb() {
+    if (!this.wet) return;
+    const r = this.reverb, now = this.ctx.currentTime;
+    this.wet.gain.setTargetAtTime(r * 0.9, now, 0.05);
+    this.dry.gain.setTargetAtTime(1 - r * 0.45, now, 0.05);
+  }
+
+  _applyPitch() {
+    if (!this.shifter) return;
+    this.shifter.parameters.get("ratio").setValueAtTime(Math.pow(2, this.pitch / 12), this.ctx.currentTime);
+  }
+
+  setPitch(st) { this.pitch = st; this._applyPitch(); }
+  setReverb(r) { this.reverb = Math.max(0, Math.min(1, r)); this._applyReverb(); }
 
   isLossless(track) {
     return !!(track && this.lossless && track.lossless && this.deck.el.canPlayType("audio/flac"));

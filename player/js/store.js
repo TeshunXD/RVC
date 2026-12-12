@@ -8,6 +8,9 @@ export const defaults = () => ({
   lyrics: {},             // trackId -> LRC/plain text
   plays: {},              // trackId -> count
   recents: [],            // [{type, id, at}] contexts
+  downloads: [],          // trackIds saved for offline
+  favArtists: [],         // artist names
+  fxPresets: [],          // [{name, speed, pitch, reverb}]
   settings: {
     volume: 0.8,
     crossfade: 0,
@@ -23,6 +26,10 @@ export const defaults = () => ({
     libraryFilter: "all",
     librarySort: "recents",
     visualizer: true,
+    pitch: 0,             // semitones
+    reverb: 0,            // 0–1
+    lyricsDelay: 0,       // seconds; negative shows lines earlier
+    glass: { material: "quality", refract: true, frost: true, colour: 70, blur: 4, tint: null, film: 29 },
   },
   session: null,          // {contextKey, order, pos, trackId, time, shuffle, repeat, userQueue}
 });
@@ -32,7 +39,9 @@ export function load() {
     const raw = JSON.parse(localStorage.getItem(KEY));
     if (!raw) return defaults();
     const d = defaults();
-    return { ...d, ...raw, settings: { ...d.settings, ...(raw.settings || {}) } };
+    const settings = { ...d.settings, ...(raw.settings || {}) };
+    settings.glass = { ...d.settings.glass, ...(raw.settings?.glass || {}) };
+    return { ...d, ...raw, settings };
   } catch {
     return defaults();
   }
