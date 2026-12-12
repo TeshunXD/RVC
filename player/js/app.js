@@ -2362,6 +2362,12 @@ function applyGlass() {
   r.style.setProperty("--g-fill-fast", g.tint == null
     ? `rgba(58,58,62,${(0.86).toFixed(2)})`
     : `hsla(${g.tint},35%,${20 + a * 14}%,0.9)`);
+  // desktop panels follow the same settings
+  const solid = g.material === "fastest";
+  r.style.setProperty("--d-blur", (solid || !g.frost ? 0 : g.blur * 11) + "px");
+  r.style.setProperty("--d-sat", (1 + g.colour / 140).toFixed(2));
+  const pa = solid ? 0.92 : Math.min(0.92, 0.3 + a * 0.7);
+  r.style.setProperty("--pane-bd", g.tint == null ? `rgba(14,14,18,${pa.toFixed(2)})` : `hsla(${g.tint},35%,12%,${pa.toFixed(2)})`);
   queueGlass();
 }
 
@@ -2440,7 +2446,7 @@ function viewGlass() {
       <div class="g-row sw"><span class="g-ic">${icon("sparkle")}</span><div class="g-l">Liquid refraction${canRefract ? "" : "<small>Not supported in this browser</small>"}</div><button class="switch ${g.refract ? "on" : ""}" data-gsw="refract" ${g.material === "quality" && canRefract ? "" : "disabled"}></button></div>
       <div class="g-row sw"><span class="g-ic">${icon("snow")}</span><div class="g-l">Frost</div><button class="switch ${g.frost ? "on" : ""}" data-gsw="frost" ${g.material === "fastest" ? "disabled" : ""}></button></div>
       <div class="g-block"><span class="g-ic">${icon("drop")}</span>${rng("colour", 0, 150, 1, g.colour, "Colour")}</div>
-      <div class="g-block"><span class="g-ic">${icon("aperture")}</span>${rng("blur", 0, 16, 1, g.blur, "Frost")}</div>
+      <div class="g-block"><span class="g-ic">${icon("aperture")}</span>${rng("blur", 0, 16, 1, g.blur, "Blur")}</div>
     </div>
     <h3 class="g-sec">Colour</h3>
     <div class="g-card">
@@ -2449,7 +2455,7 @@ function viewGlass() {
       <div class="g-swatches">${tints.map((h) => `<button class="${g.tint === h ? "on" : ""}" data-gtint="${h ?? ""}" style="background:${h == null ? "linear-gradient(135deg,#fff 45%,#999 50%,#fff 55%)" : `hsl(${h},80%,60%)`}" aria-label="${h == null ? "No tint" : "Hue " + h}"></button>`).join("")}</div>
       <div class="g-block"><span class="g-ic">${icon("film")}</span>${rng("film", 0, 100, 1, g.film, "Film")}</div>
     </div>
-    <p class="g-note">Glass applies to the tab bar, the mini player and the full-screen player.</p>
+    <p class="g-note">${isMobile() ? "Glass applies to the tab bar, the mini player and the full-screen player." : "Glass applies to the panels, the player bar and menus. Colour and Film show best with Artwork backdrop on."}</p>
   </div>`;
 }
 
