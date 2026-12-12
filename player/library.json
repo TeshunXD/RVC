@@ -1,16 +1,16 @@
 {
  "tracks": [
   {
-   "id": "winter-tapes-bliss-feat-saint-nyk",
+   "id": "halftone-bliss-feat-saint-nyk",
    "title": "Bliss (feat. Saint Nyk)",
    "name": "Bliss",
    "artist": "teshun",
    "featuring": "Saint Nyk",
-   "album": "Winter Tapes",
+   "album": "Halftone",
    "single": false,
    "duration": 164.34,
-   "src": "../Music/Winter-Tapes/Bliss (feat. Saint Nyk).mp3",
-   "lossless": "../Music/Winter-Tapes/Bliss (feat. Saint Nyk).flac",
+   "src": "../Music/Halftone/Bliss (feat. Saint Nyk).mp3",
+   "lossless": "../Music/Halftone/Bliss (feat. Saint Nyk).flac",
    "lufs": -11.0,
    "peaks": [
     0.468,
@@ -178,16 +178,16 @@
    "comment": null
   },
   {
-   "id": "winter-tapes-deja-vu-feat-saint-nyk",
+   "id": "halftone-deja-vu-feat-saint-nyk",
    "title": "Deja Vu (feat. Saint Nyk)",
    "name": "Deja Vu",
    "artist": "teshun",
    "featuring": "Saint Nyk",
-   "album": "Winter Tapes",
+   "album": "Halftone",
    "single": false,
    "duration": 159.27,
-   "src": "../Music/Winter-Tapes/Deja Vu (feat. Saint Nyk).mp3",
-   "lossless": "../Music/Winter-Tapes/Deja Vu (feat. Saint Nyk).flac",
+   "src": "../Music/Halftone/Deja Vu (feat. Saint Nyk).mp3",
+   "lossless": "../Music/Halftone/Deja Vu (feat. Saint Nyk).flac",
    "lufs": -8.6,
    "peaks": [
     0.004,
@@ -355,16 +355,16 @@
    "comment": null
   },
   {
-   "id": "winter-tapes-let-s-go-feat-slicer-gage",
+   "id": "halftone-let-s-go-feat-slicer-gage",
    "title": "Let's Go (feat. Slicer, Gage)",
    "name": "Let's Go",
    "artist": "teshun",
    "featuring": "Slicer, Gage",
-   "album": "Winter Tapes",
+   "album": "Halftone",
    "single": false,
    "duration": 158.43,
-   "src": "../Music/Winter-Tapes/Let's Go (feat. Slicer, Gage).mp3",
-   "lossless": "../Music/Winter-Tapes/Let's Go (feat. Slicer, Gage).flac",
+   "src": "../Music/Halftone/Let's Go (feat. Slicer, Gage).mp3",
+   "lossless": "../Music/Halftone/Let's Go (feat. Slicer, Gage).flac",
    "lufs": -9.4,
    "peaks": [
     0.098,
@@ -532,16 +532,16 @@
    "comment": null
   },
   {
-   "id": "winter-tapes-weed",
+   "id": "halftone-weed",
    "title": "Weed",
    "name": "Weed",
    "artist": "teshun",
    "featuring": null,
-   "album": "Winter Tapes",
+   "album": "Halftone",
    "single": false,
    "duration": 125.47,
-   "src": "../Music/Winter-Tapes/Weed.mp3",
-   "lossless": "../Music/Winter-Tapes/Weed.flac",
+   "src": "../Music/Halftone/Weed.mp3",
+   "lossless": "../Music/Halftone/Weed.flac",
    "lufs": -11.0,
    "peaks": [
     0.107,
@@ -709,16 +709,16 @@
    "comment": null
   },
   {
-   "id": "winter-tapes-what-i-done-x-breathe-feat-pekoliaego",
+   "id": "halftone-what-i-done-x-breathe-feat-pekoliaego",
    "title": "What I Done x Breathe (feat. Pekoliaego)",
    "name": "What I Done x Breathe",
    "artist": "teshun",
    "featuring": "Pekoliaego",
-   "album": "Winter Tapes",
+   "album": "Halftone",
    "single": false,
    "duration": 269.19,
-   "src": "../Music/Winter-Tapes/What I Done x Breathe (feat. Pekoliaego).mp3",
-   "lossless": "../Music/Winter-Tapes/What I Done x Breathe (feat. Pekoliaego).flac",
+   "src": "../Music/Halftone/What I Done x Breathe (feat. Pekoliaego).mp3",
+   "lossless": "../Music/Halftone/What I Done x Breathe (feat. Pekoliaego).flac",
    "lufs": -11.0,
    "peaks": [
     0.631,
@@ -1428,8 +1428,8 @@
   }
  },
  "albums": {
-  "Winter Tapes": {
-   "image": "albums/Winter%20Tapes.jpg",
+  "Halftone": {
+   "image": "albums/Halftone.jpg",
    "rgb": [
     165,
     167,
