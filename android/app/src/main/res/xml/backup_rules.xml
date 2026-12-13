@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android backup: your library database, settings and account. Songs themselves are not backed up. -->
 <full-backup-content>
+    <include domain="database" path="nocturne.db" />
+    <include domain="file" path="datastore/" />
+    <include domain="file" path="guest-library.json" />
     <include domain="root" path="app_webview/" />
 </full-backup-content>

@@ -1,5 +1,2 @@
-# The page calls these through window.NocturneAndroid: keep them and their names.
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
--keepattributes JavascriptInterface
+# Room, WorkManager and Media3 ship their own keep rules; nothing reflective of our own needs keeping.
+-dontwarn org.slf4j.**

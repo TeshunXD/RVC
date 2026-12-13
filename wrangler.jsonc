@@ -8,8 +8,12 @@
   "build": { "command": "python3 player/build_site.py" },
   "main": "worker/index.js",
   // only the music goes through the script (for seeking); everything else is served directly
-  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/Music/*", "/api/*"] },
+  "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/Music/*", "/api/*", "/updates/*"] },
   // accounts, synced libraries and the admin's lyric/song changes (worker/api.js)
+  // Android app updates: latest.json + releases/nocturne-x.y.z.apk (worker/updates.js)
+  "r2_buckets": [
+    { "binding": "UPDATES", "bucket_name": "nocturne-updates" }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "nocturne-accounts", "database_id": "37a94b13-f5b3-44b4-980e-8f9331312b86" }
   ]

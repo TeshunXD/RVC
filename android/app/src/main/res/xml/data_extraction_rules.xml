@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android backup / phone-to-phone transfer: library database, settings, account. Not the songs. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="root" path="app_webview/" />
+        <include domain="database" path="nocturne.db" />
+        <include domain="file" path="datastore/" />
+        <include domain="file" path="guest-library.json" />
     </cloud-backup>
     <device-transfer>
-        <include domain="root" path="app_webview/" />
+        <include domain="database" path="nocturne.db" />
+        <include domain="file" path="datastore/" />
+        <include domain="file" path="guest-library.json" />
+        <include domain="file" path="imported/" />
+        <include domain="file" path="imported-art/" />
     </device-transfer>
 </data-extraction-rules>
