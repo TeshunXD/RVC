@@ -121,13 +121,16 @@ The same key must sign every release. Android refuses an update signed with any 
 
 ### Each release
 
+Edit `android/release/RELEASE.md`: put the new version on the first line and the notes below it.
+
 ```
-git tag android-v2.0.1 -m "- Fixed …
-- Added …"
-git push origin android-v2.0.1
+version: 2.0.2
+
+- Fixed …
+- Added …
 ```
 
-You can also go to *Actions > Android release > Run workflow* and enter a version and notes. The workflow then:
+Commit and push it. You can also push a tag (`git tag android-v2.0.2 -m "notes"`) or use *Actions > Android release > Run workflow*. The workflow then:
 
 1. runs the unit tests;
 2. builds `assembleRelease -PversionName=2.0.1`;

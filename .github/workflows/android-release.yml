@@ -1,7 +1,7 @@
 # Builds, signs and publishes the Nocturne Android app.
 #
-# Start a release by pushing a tag:   git tag android-v2.1.0 -m "What's new..." && git push origin android-v2.1.0
-# or run it by hand (Actions > Android release > Run workflow).
+# Start a release by editing android/release/RELEASE.md (first line "version: 2.1.0", then the notes)
+# and pushing it. A tag (git tag android-v2.1.0 -m "notes") or Actions > Run workflow also works.
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   NOCTURNE_KEYSTORE_BASE64   base64 of android/keystore/nocturne-release.jks (the SAME key every time)
@@ -12,7 +12,9 @@ name: Android release
 
 on:
   push:
+    branches: ["**"]
     tags: ["android-v*"]
+    paths: ["android/release/RELEASE.md"]
   workflow_dispatch:
     inputs:
       version: { description: "Version (e.g. 2.1.0)", required: true }
@@ -40,7 +42,11 @@ jobs:
       - name: Version and notes
         id: v
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_type }}" = "branch" ]; then
+            VERSION="$(sed -n 's/^version:[[:space:]]*//p' release/RELEASE.md | head -1 | tr -d '[:space:]')"
+            NOTES="$(grep -v '^version:' release/RELEASE.md | sed '/./,$!d')"
+            CHANNEL=stable
+          elif [ "${{ github.event_name }}" = "push" ]; then
             VERSION="${GITHUB_REF_NAME#android-v}"
             NOTES="$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
             CHANNEL=stable
