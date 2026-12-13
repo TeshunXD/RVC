@@ -5,7 +5,7 @@ W, period = sys.argv[1], float(sys.argv[2]); sr = 44100; m = pyln.Meter(sr)
 r = lambda k: sf.read(f"{W}/{k}.wav", always_2d=True)[0]
 carti, o, inst, back, echo = [r(k) for k in ["lead_final", "orig_s", "inst_s", "backing_s", "echo_s"]]
 n = min(map(len, [carti, o, inst, back, echo])); carti, o, inst, back, echo = [x[:n] for x in (carti, o, inst, back, echo)]
-END = n / sr; t = np.arange(n) / sr; xf = 0.02
+END = n / sr; t = np.arange(n) / sr; xf = 0.12
 def win(a, b, xf=xf):
     up = np.sin(np.clip((t - (a - xf / 2)) / xf, 0, 1) * np.pi / 2)
     dn = np.cos(np.clip((t - (b - xf / 2)) / xf, 0, 1) * np.pi / 2) if b < END else np.ones(n)

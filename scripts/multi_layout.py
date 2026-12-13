@@ -34,7 +34,7 @@ voices = {k: v[:n] for k, v in voices.items()}
 END = n / sr
 t = np.arange(n) / sr
 import os
-xf = float(os.environ.get("XF", "0.02"))
+xf = float(os.environ.get("XF", "0.12"))
 
 
 def win(a, b):
