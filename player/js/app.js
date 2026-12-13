@@ -1755,14 +1755,22 @@ function applyHidden() {
 }
 
 /* ------------------------------------------------------------------ account */
+// Each account has its own library; the one you had before signing in (the guest library) is
+// put aside and comes back when you sign out. "nocturne.owner" says whose library S holds.
+const GUEST_KEY = "nocturne.guest", OWNER_KEY = "nocturne.owner";
+const owner = () => localStorage.getItem(OWNER_KEY) || "";
+const setOwner = (name) => (name ? localStorage.setItem(OWNER_KEY, name) : localStorage.removeItem(OWNER_KEY));
+
+/** Replace the library on screen with `data` (an account's, the guest's, or null for empty). */
 function applySynced(data) {
-  if (!data) return;
   const d = store.defaults();
   for (const k of account.SYNCED) {
     if (k === "settings") continue;
-    S[k] = data[k] ?? d[k];
+    S[k] = data?.[k] ?? d[k];
   }
-  S.settings = { ...S.settings, ...(data.settings || {}) };
+  const cur = S.settings, dev = { volume: cur.volume, sidebarCollapsed: cur.sidebarCollapsed, rightPanel: cur.rightPanel };
+  S.settings = { ...d.settings, ...(data?.settings || {}), ...dev };
+  S.settings.glass = { ...d.settings.glass, ...(data?.settings?.glass || {}) };
   lastSynced = JSON.stringify(account.pick(S));
   store.save(S);
   const st = S.settings;
@@ -1774,6 +1782,33 @@ function applySynced(data) {
   engine.setReverb(st.reverb);
   applyAccent();
   applyGlass();
+}
+
+/** Signing in: keep the guest library aside and start from an empty one (the account's arrives next). */
+function enterAccount(name) {
+  if (!owner()) {
+    try { localStorage.setItem(GUEST_KEY, JSON.stringify(account.pick(S))); } catch { /* quota */ }
+  }
+  setOwner(name);
+  applySynced(null);
+}
+
+/** Signed out (or the session ended): bring the guest library back. */
+function leaveAccount({ render = true } = {}) {
+  if (!owner()) return;
+  setOwner("");
+  let guest = null;
+  try { guest = JSON.parse(localStorage.getItem(GUEST_KEY) || "null"); } catch { guest = null; }
+  applySynced(guest);
+  if (render) afterSwitch();
+}
+
+function afterSwitch() {
+  setUserName();
+  if (/^#\/(playlist|liked|library)/.test(location.hash)) go("#/");
+  refreshAll();
+  renderTop();
+  if (ui.fullOpen) renderFullSide();
 }
 
 function setUserName() {
@@ -1812,7 +1847,8 @@ function accountModal() {
     <div class="acct-card"><span class="avatar big">${avatarInner()}</span><div><b>${esc(u.username)}</b>${u.admin ? '<span class="badge">Admin</span>' : ""}<small>${account.isDirty() ? "Saving your library…" : "Your library is saved to your account"}</small></div></div>
     <div class="row"><div class="lbl"><b>Sound &amp; playback</b><small>Crossfade, EQ, sleep timer, look</small></div><button class="pill-btn ghost" data-a="settings">Open ${icon("chevRight")}</button></div>
     <div class="row"><div class="lbl"><b>Password</b></div><button class="pill-btn ghost" data-a="password">Change</button></div>
-    <div class="row"><div class="lbl"><b>Sign out</b><small>Your library stays in your account</small></div><button class="pill-btn ghost" data-a="signout">Sign out</button></div>
+    <div class="row"><div class="lbl"><b>Switch account</b><small>Sign in as someone else</small></div><button class="pill-btn ghost" data-a="switch">Switch</button></div>
+    <div class="row"><div class="lbl"><b>Sign out</b><small>Your library stays in your account and leaves this device</small></div><button class="pill-btn ghost" data-a="signout">Sign out</button></div>
     ${u.admin ? `<h3>Admin</h3>
     <div class="row"><div class="lbl"><b>Lyrics you've changed</b><small>${edits ? plural(edits, "song") + " use your edited lyrics" : "None yet. Use Edit lyrics on any song"}</small></div></div>
     <div class="row"><div class="lbl"><b>Removed songs</b><small>${hiddenList.length ? "Hidden from everyone" : "None"}</small></div></div>
@@ -1838,13 +1874,13 @@ function accountModal() {
     switch (b.dataset.a) {
       case "settings": m.close(); settingsModal(); return;
       case "password": m.close(); passwordModal(); return;
+      case "switch": m.close(); signInModal(); return;
       case "signout":
+        b.disabled = true;
+        await account.flush(() => account.pick(S));
         await account.signOut();
         m.close();
-        setUserName();
-        refreshAll();
-        renderTop();
-        if (ui.fullOpen) renderFullSide();
+        leaveAccount();
         toast("Signed out");
         return;
       case "clear-history":
@@ -1894,8 +1930,10 @@ function signInModal(mode = "in") {
     btn.disabled = true;
     const u = name.value.trim(), p = form.elements.password.value;
     try {
+      if (account.signedIn()) { await account.flush(() => account.pick(S)); await account.signOut(); }
       if (up) await account.signUp(u, p, form.elements.code?.value);
       else await account.signIn(u, p);
+      enterAccount(account.currentUser().username);
       m.close();
       toast(up ? `Welcome, ${account.currentUser().username}` : `Signed in as ${account.currentUser().username}`);
       await syncAccount({ quiet: false });
@@ -1939,9 +1977,7 @@ function deleteAccountModal() {
     try {
       await account.deleteAccount(form.elements.password.value);
       m.close();
-      setUserName();
-      refreshAll();
-      renderTop();
+      leaveAccount();
       toast("Account deleted");
     } catch (ex) { err.textContent = ex.message; }
   });
@@ -3451,6 +3487,10 @@ async function boot() {
   } catch { /* opened without the server: imports still work */ }
   if (lib.remote) lib = await remoteLibrary(lib);
   account.setBase(lib.api || "");
+  // whose library is on this device: fix it up if the session ended while the app was closed
+  if (account.signedIn() && !owner()) setOwner(account.currentUser().username);
+  else if (!account.signedIn()) leaveAccount({ render: false });
+  account.onChange((u) => { if (!u) leaveAccount(); }); // signed out elsewhere / session expired
   tracks = lib.tracks.slice();
   artistPics = lib.artists || {};
   albumPics = lib.albums || {};

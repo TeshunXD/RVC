@@ -68,7 +68,7 @@ async function api(path, { method = "GET", body, auth = true, timeout = 12000 } 
 
 export async function signUp(username, password, code) {
   const r = await api("signup", { method: "POST", body: { username, password, code: code || undefined }, auth: false });
-  sync = { dirty: true, updated: 0 };
+  sync = { dirty: false, updated: 0 };
   saveSync();
   setSession(r.token, r.user);
   return r.user;
@@ -76,7 +76,7 @@ export async function signUp(username, password, code) {
 
 export async function signIn(username, password) {
   const r = await api("login", { method: "POST", body: { username, password }, auth: false });
-  sync = { dirty: true, updated: 0 }; // first sign-in here: merge this device's library in
+  sync = { dirty: false, updated: 0 }; // the account's own library replaces what's on screen
   saveSync();
   setSession(r.token, r.user);
   return r.user;
@@ -165,8 +165,9 @@ export async function pull(local) {
     await push(local);
     return null;
   }
-  if (sync.dirty) {         // changes here that never reached the server: keep both sides
-    const merged = merge(local, r.data);
+  if (sync.dirty) {         // changes here that never reached the server
+    if ((r.updated || 0) <= (sync.updated || 0)) { await push(local); return null; } // nobody else changed it
+    const merged = merge(local, r.data);  // another device did too: keep both sides
     await push(merged);
     return merged;
   }
@@ -199,6 +200,14 @@ export async function push(data) {
 }
 
 export const isDirty = () => !!sync.dirty;
+
+/** Send any change still waiting (before signing out). */
+export async function flush(getLocal) {
+  clearTimeout(pushTimer);
+  if (!signedIn()) return;
+  if (pushing) await pushing.catch(() => {});
+  if (sync.dirty) await push(getLocal()).catch(() => {});
+}
 
 // ------------------------------------------------------------------ shared catalog
 
