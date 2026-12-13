@@ -874,6 +874,14 @@ function viewDiscover() {
   </div>`;
 }
 
+/** When each song was last played, from your history (the same "Recently played" order as the Android app). */
+function lastPlayedMap() {
+  const m = new Map();
+  for (const h of S.history || []) if (!m.has(h.id) || m.get(h.id) < h.at) m.set(h.id, h.at);
+  return m;
+}
+const yearOf = (t) => +(String(t.year || "").slice(0, 4)) || 0;
+
 function viewAlbums() {
   setPageColor("#1a1a1a");
   const sort = ui.albumSort || "recent";
@@ -881,9 +889,15 @@ function viewAlbums() {
   if (sort === "alpha") list.sort((a, b) => a.name.localeCompare(b.name));
   if (sort === "artist") list.sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
   if (sort === "plays") list.sort((a, b) => b.ids.reduce((s, id) => s + plays(id), 0) - a.ids.reduce((s, id) => s + plays(id), 0));
+  if (sort === "played") {
+    const last = lastPlayedMap(), at = (c) => c.ids.reduce((m, id) => (last.get(id) || "") > m ? last.get(id) : m, "");
+    list.sort((a, b) => at(b).localeCompare(at(a)));
+  }
+  // newest release first; songs without a year (the streamed library has none) keep the recently-added order
+  if (sort === "year") { const y = (c) => Math.max(...c.ids.map((id) => yearOf(byId.get(id)))); list.sort((a, b) => y(b) - y(a)); }
   return `<div class="page-bg"></div><div class="view-pad">
     ${pageHead("Albums", plural(list.length, "album") + " and singles")}
-    ${sortChips("albums", [["recent", "Recently added"], ["alpha", "A–Z"], ["artist", "Artist"], ["plays", "Most played"]], sort)}
+    ${sortChips("albums", [["recent", "Recently added"], ["played", "Recently played"], ["plays", "Most played"], ["alpha", "A–Z"], ["artist", "Artist"], ["year", "Release date"]], sort)}
     ${list.length ? grid(list.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` }))) : emptyState("No albums yet", "Albums show up here when songs are added.")}
   </div>`;
 }
@@ -894,12 +908,17 @@ function viewArtists() {
   let list = allArtists();
   if (sort === "alpha") list.sort((a, b) => a.name.localeCompare(b.name));
   else if (sort === "plays") list.sort((a, b) => coll("artist:" + b.name).ids.reduce((s, id) => s + plays(id), 0) - coll("artist:" + a.name).ids.reduce((s, id) => s + plays(id), 0));
+  else if (sort === "played") {
+    const last = lastPlayedMap(), at = (name) => coll("artist:" + name).ids.reduce((m, id) => (last.get(id) || "") > m ? last.get(id) : m, "");
+    const when = new Map(list.map((a) => [a.name, at(a.name)]));
+    list.sort((a, b) => when.get(b.name).localeCompare(when.get(a.name)) || a.name.localeCompare(b.name));
+  }
   else list.sort((a, b) => b.main + b.feat - (a.main + a.feat) || a.name.localeCompare(b.name));
   const cards = list.map((a) => coll("artist:" + a.name)).filter(Boolean)
     .map((c) => card(c, { round: true, sub: `${S.favArtists.includes(c.name) ? "Favorite · " : ""}${plural(c.ids.length, "song")}` }));
   return `<div class="page-bg"></div><div class="view-pad">
     ${pageHead("Artists", plural(list.length, "artist") + " in your library")}
-    ${sortChips("artists", [["songs", "Most songs"], ["alpha", "A–Z"], ["plays", "Most played"]], sort)}
+    ${sortChips("artists", [["songs", "Most songs"], ["played", "Recently played"], ["plays", "Most played"], ["alpha", "A–Z"]], sort)}
     ${cards.length ? grid(cards) : emptyState("No artists yet", "Artists show up here when songs are added.")}
   </div>`;
 }

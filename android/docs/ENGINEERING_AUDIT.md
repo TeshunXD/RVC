@@ -1,4 +1,6 @@
-# Nocturne Android: engineering audit against YumaPlayer
+# Nocturne: engineering audits
+
+Sections 1–4: the Android app studied against YumaPlayer (2.x). Section 5: the Nocturne 3.0 upgrade, Android and website.
 
 Nocturne 2.x, studied against [YumaPlayer](https://github.com/MuwMx/YumaPlayer) (GPL-3.0).
 **No YumaPlayer source code is used in Nocturne.** Ideas only, written from scratch, so its licence does not apply.
@@ -80,3 +82,119 @@ The rule for this work: improve what exists. No second player, no second databas
   - `LibraryDbTest` (+1)
   - `UiSmokeTest` (sturdier checks)
   - `ScreenshotTest` (opt-in with `-Pscreenshots`)
+
+## 5. Nocturne 3.0: suggestions, search and signals (Android and website)
+
+The 3.0 brief asked for a Home that explains its suggestions, one search across every source, library sorting,
+discovery that learns from skips, songs heard through and repeats, player polish, speed, the same behaviour on the
+website and the app, and tests for all of it. The rules: improve what exists (no second player, database or app),
+no fake data or placeholder buttons, no invented integrations, no destructive migrations.
+
+### Where 3.0 started (2.3)
+
+| Area | Before |
+|---|---|
+| Home | Android: Top Picks, Recently Played, On Repeat, Recently Added, playlists, artists. Website: quick picks, four fixed mixes, most played. No shelf said why it was there |
+| Search | Substring matching: one typo found nothing, accents had to match, and the same song from two places was listed twice |
+| Sorting | Android: fixed orders. Website: Albums (recently added, A–Z, artist, most played), Artists (most songs, A–Z, most played) |
+| Listening signals | Play counts (after 30 s or half a song) and history only. Skips, songs heard through and repeats weren't recorded |
+| Player | Website: speed, pitch, reverb, crossfade, EQ, sleep timer. Android: EQ and sleep timer, no speed control |
+| Sources | Nocturne's streamed library; on Android, songs on the phone (MediaStore) and picked folders; on the website, files imported into the browser. No third-party services |
+
+### What changed
+
+The rules live in one file per platform, `data/Discovery.kt` and `data/Search.kt` on Android and `player/js/discover.js`
+on the website, and both test suites check them against the same cases.
+
+**Home.** Every suggestion shelf says why it's there. Without enough real listening a shelf is left out, never padded.
+- *Continue listening*: albums of 3+ songs played in the last 14 days, with 2+ songs heard and some not. Play starts at the first song not heard yet.
+- *Your heavy rotation*: songs played twice or more in the last 30 days (3+ needed). Otherwise the old On Repeat / Your most played shelf stays.
+- *Because you listened to (artist)*: your two most-played artists of the last 14 days. It suggests songs by artists who share songs or albums with them, or in their genres, and nothing you've played this week (3+ needed).
+- *Forgotten favorites*: songs liked over a month ago or played 3+ times, and not played for a month. A song missing from the history counts only when the history itself reaches back a month.
+- *Discover something new*: songs never played or liked, closest to your genres and artists first. The order changes daily, not on every visit.
+- *Albums you might love*: albums with nothing played or liked yet, by artists or in genres you play. An album whose every song is already on a shelf above is left out.
+- *Your mix*: weighted by plays, likes, favorite artists, songs heard through and repeats. Skips count against a song.
+- No song appears on two song shelves.
+- *Not interested*: on each shelf (hides the shelf) and on each suggested song (hides the song). Settings → Hidden suggestions → Show again brings them back.
+
+**Listening signals.**
+- *Skip*: leaving a song going forward before its play counted (30 s, or half a short song). Going back isn't a skip.
+- *Heard through*: the song ended by itself or crossfaded into the next.
+- *Replay*: repeat-one started it again.
+- A song skipped 3+ times, and more than twice as often as it was heard through or played, isn't suggested. It also isn't picked by Autoplay (Android) or stations (website).
+- Storage: on Android, a new Room table `signals` (migration 1 → 2 only adds it). On the website, `signals` and `dismissed` in localStorage.
+- Signals and Not interested stay on the device: they're not part of the account sync. Clearing listening history clears the signals, and so does switching account, because they belong to the history they came from. Hidden suggestions stay hidden until you bring them back.
+
+**Search.**
+- Every word typed has to fit some word: exactly, as the start of a word, inside a word (3+ letters), or with a typo (one for 4–7 letters, two for 8+, and a swap of two letters counts as one).
+- Accents, case and punctuation are ignored. Lyrics are searched for queries longer than 3 characters.
+- Ranking favours title matches, then songs you play more, played in the last 30 days, or liked.
+- One result per recording (same title and main artist): the copy on this device wins, then the one you play more. The result says where it is and where else it is (*Your files* / *On this phone*, *also in Nocturne*).
+- Artists, albums (by name or artist), playlists and genres use the same matching. Suggestions while typing ignore accents too.
+
+**Sorting.** Android has sort menus for Songs (Recently Added, Recently Played, Most Played, Title, Artist, Album,
+Release Date), Albums and Artists (`data/LibrarySort.kt`). The website's Albums page gains Recently played and Release
+date, and its Artists page gains Recently played. Release date uses the year tag of phone and imported music. The
+streamed library has no years, so its songs keep the Recently added order.
+
+**Player.** Android gains playback speed (0.75–2×, kept between sessions, in Now Playing's menu); the website already
+had it. On the website, repeat-one now counts each time a song is played (it counted once; phones already counted each).
+
+**Speed.**
+- Android: Home is worked out off the main thread, 150 ms after the last change, so it's ready before you open it. Search runs off the main thread 120 ms after you stop typing.
+- Website: Home's suggestions are kept until your listening, likes, library or hidden suggestions change, or the day changes.
+
+### Not done, and why
+
+- **Crossfade on Android**: still needs a second ExoPlayer, which needs approval first (see section 2).
+- **Syncing skips and Not interested between devices**: the account API (`worker/api.js`) and its D1 data would have to store them. For now they stay per device.
+- **Third-party music services**: none were added. Nocturne plays its own library and your own files. A licensed provider would need:
+  - an agreement and API credentials, kept in the Worker and never in the app or page;
+  - a server-side proxy for its streams;
+  - its own `source` value, with a label in `Search.sourceLabel` / `sourceLabel`, which search, dedupe and the result labels already use.
+- **Genre-based suggestions**: the streamed library's songs have no genre tags, so genre matching only applies to phone and imported music that has them. Adding genres to the catalog would let *Because you listened to* and *Discover* rank by genre as well.
+- **A small library**: with 15 songs and mostly one artist, *Because you listened to* rarely finds 3 songs, so it stays hidden until there's more to suggest.
+- **Cover art**: the singles Ain't Playing, Breathe, Time and What I Done have no artwork file and no embedded picture. They show a generated cover until `player/albums/<album name>.jpg` is added.
+
+### Tests
+
+- **Android unit tests: 38, all passing.**
+  - `DiscoveryTest` (5) covers every shelf rule, no repeats across shelves, Not interested and skips.
+  - `MigrationTest` (2): a real version-1 database, holding likes, plays, history, a playlist, songs and a folder, opens as version 2 with everything intact.
+  - `SearchSortSignalsTest` (6).
+  - The existing suites.
+- **Website**: `node --test player/tests/*.test.mjs`, 8 tests on the same cases as the Android ones.
+- **Browser check of the website** (Playwright, run locally and against the live site): 30 checks with seeded listening. They cover every shelf and its reason, Not interested and Show again, typo and accent search, the skip being recorded, the phone layout, and no page errors.
+- **Screenshots**: `ScreenshotTest` with `-Pscreenshots`, including Home's new shelves and a search with a typo.
+
+### Files changed in 3.0
+
+- **Android, new**
+  - `data/Discovery.kt`
+  - `data/Search.kt`
+  - `data/LibrarySort.kt`
+  - `playback/Signals.kt`
+  - `schemas/.../2.json`
+- **Android, changed**
+  - `data/Db.kt` (table `signals`, migration 1 → 2)
+  - `data/Library.kt`
+  - `data/Account.kt`
+  - `data/Prefs.kt`
+  - `playback/PlaybackService.kt`
+  - `playback/PlayerConnection.kt`
+  - `ui/Components.kt`
+  - `ui/Screens.kt`
+  - `ui/Settings.kt`
+  - `ui/NowPlaying.kt`
+- **Android tests**
+  - `DiscoveryTest`
+  - `MigrationTest`
+  - `SearchSortSignalsTest`
+  - `ScreenshotTest`
+- **Website, new**
+  - `player/js/discover.js`
+  - `player/tests/discover.test.mjs`
+- **Website, changed**
+  - `player/js/app.js`
+  - `player/js/store.js`
+  - `player/styles.css`

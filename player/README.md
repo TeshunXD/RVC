@@ -71,6 +71,13 @@ installs an update over the app if it is signed with the same key.
 - **Views**: Home (quick picks, "Made for you" smart mixes, recently played), Search
   (browse tiles, top result, songs, artists, albums), album, artist and playlist pages with
   colour-matched gradient headers and a sticky title bar.
+- **Suggestions** (the same rules as the Android app, in `js/discover.js`): Continue listening,
+  Your heavy rotation, Because you listened to…, Discover something new, Albums you might love,
+  Forgotten favorites and Your mix. Each shelf says why it's there and only appears when your real
+  listening supports it. Not interested hides a shelf or a song; Settings → Hidden suggestions brings
+  them back. Skips, songs heard through and repeats are noted on this device only.
+- **Search** forgives typos and accents, shows one result per recording, and labels songs stored on
+  this device.
 - **Queue**: shuffle, repeat all/one, Play next, Add to queue, a "Next in queue" panel,
   and multi-select with Ctrl/Shift-click.
 - **Full-screen player** (F): blurred, animated artwork background, a waveform scrubber,
@@ -82,6 +89,12 @@ installs an update over the app if it is signed with the same key.
   speed (pitch kept), a sleep timer, and the accent colour.
 - **Other**: lock-screen and media keys (Media Session), keyboard shortcuts (press `?`),
   and everything saved locally: queue position, likes, playlists, lyrics and play counts.
+
+## Tests
+
+    node --test player/tests/*.test.mjs
+
+The suggestion and search rules (`js/discover.js`), checked against the same cases as the Android app's tests.
 
 ## Renaming
 
