@@ -109,8 +109,10 @@ object Discovery {
         val discover = fresh.map { t -> t to ((if (t.genre in topGenres) 2.0 else 0.0) + (if (l.artistsOf(t).any { it in lovedArtists }) 1.5 else 0.0) + Random(seed + t.id.hashCode()).nextDouble()) }
             .sortedByDescending { it.second }.map { it.first }.take(16)
 
-        // Albums You Might Love: albums with nothing played or favorited yet, by artists or genres you play
-        val albums = if (!personal) emptyList() else l.albums.filter { a -> a.tracks.none { l.plays(it.id) > 0 || it.id in heardIds || l.isLiked(it.id) } && "album:${a.name}" !in dismissed }
+        // Albums You Might Love: albums with nothing played or favorited yet, by artists or genres you play. An album whose
+        // every song is already on a song shelf above (a single in Discover, say) would only repeat it, so it's left out.
+        val onShelves = shown + (if ("discover" in dismissed) emptyList() else discover.map { it.id })
+        val albums = if (!personal) emptyList() else l.albums.filter { a -> a.tracks.none { l.plays(it.id) > 0 || it.id in heardIds || l.isLiked(it.id) } && "album:${a.name}" !in dismissed && !a.tracks.all { it.id in onShelves } }
             .map { a -> a to ((if (a.artist in lovedArtists) 2.0 else 0.0) + (if (a.tracks.any { it.genre in topGenres }) 1.0 else 0.0)) }
             .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(12)
 

@@ -96,7 +96,12 @@ class DiscoveryTest {
         assertEquals("Songs you haven't played yet, closest to what you like", d.reason)
         assertTrue(d.tracks.none { it.id in setOf("n1", "n2", "d1") })
         assertTrue("R&B first", d.tracks.indexOfFirst { it.genre == "Rock" } > d.tracks.indexOfLast { it.genre == "R&B" })
-        assertEquals("only albums tied to what you play", listOf("Lone"), h.albumsToLove!!.albums.map { it.name })
+        // Lone's only song is already on a song shelf above (Because You Listened to Ava), so it isn't suggested again
+        // as an album; with the song shelves hidden, it's the one album tied to what you play
+        assertTrue(suggested.contains("s1"))
+        assertNull("no album that only repeats a song shelf", h.albumsToLove)
+        val hidden = Discovery.build(l, setOf("discover", "because:Ava", "because:Bo"), now)
+        assertEquals("only albums tied to what you play", listOf("Lone"), hidden.albumsToLove!!.albums.map { it.name })
     }
 
     @Test fun forgottenFavoritesNeedProof() = runTest {

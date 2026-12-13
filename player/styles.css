@@ -204,6 +204,14 @@ button.brand:hover b { color: #fff; }
 .shelf-head h2 a:hover { text-decoration: underline; }
 .shelf-head .more { color: var(--sub); font-weight: 700; font-size: 14px; }
 .shelf-head .sub { color: var(--sub); font-size: 14px; display: block; font-weight: 400; }
+/* suggestion shelves: why each is there, and "Not interested" */
+.shelf-head .why { margin: 3px 0 0; color: var(--sub); font-size: 13px; font-weight: 500; }
+.shelf-head .sh-tools { display: flex; align-items: center; gap: 4px; flex: none; align-self: center; }
+.shelf-head .rec-x { width: 28px; height: 28px; opacity: .55; }
+.shelf-head .rec-x:hover, .shelf-head .rec-x:focus-visible { opacity: 1; }
+.shelf-head .rec-x .ic { width: 14px; height: 14px; }
+.cards.after-resume { margin-top: 12px; }
+.trow .src-tag { flex: none; font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; line-height: 16px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); grid-template-rows: auto; grid-auto-rows: 0; column-gap: 4px; margin: 0 -12px; overflow: hidden; }
 .cards.wrap { grid-auto-rows: auto; row-gap: 4px; }
 .card { padding: 12px; border-radius: 6px; cursor: pointer; transition: background .25s; min-width: 0; }

@@ -5,6 +5,7 @@ import { NativeEngine } from "./native-audio.js";
 import * as store from "./store.js";
 import * as account from "./account.js";
 import { readTags } from "./tags.js";
+import * as disc from "./discover.js";
 
 // Working name — change it here (and in index.html <title>).
 const APP_NAME = "Nocturne";
@@ -235,24 +236,82 @@ function coll(key) {
   if (type === "library") {
     return { key, type, name: "All songs", kind: "Library", ids: tracks.map((t) => t.id), art: cover("library", { title: "All songs" }), href: "#/songs", owner: USER };
   }
+  if (type === "rec") {
+    const r = recShelf(arg);
+    if (!r) return null;
+    return { key, type, name: r.title, kind: "Mix", ids: r.ids, art: cover("rec:" + arg, { title: r.title, subtitle: "Made for " + USER }),
+      owner: APP_NAME, href: `#/rec/${enc(arg)}`, sub: r.reason, desc: r.reason };
+  }
   return null;
 }
 
+/* ------------------------------------------------------------------ suggestions (same rules as the Android app) */
+let recsVer = 0; // bumped when skips or "Not interested" change
+let recsCache = { sig: "", val: null };
+/** Home's suggestion shelves, worked out from the library and your listening; kept until either changes. */
+function homeRecs() {
+  const day = Math.floor(Date.now() / disc.DAY);
+  const sig = [recsVer, day, tracks.length, tracks[tracks.length - 1]?.id, S.history.length, S.history[0]?.at, S.liked.length,
+    S.liked[S.liked.length - 1]?.id, S.favArtists.join("|"), S.dismissed.length].join("§");
+  if (recsCache.sig !== sig) {
+    recsCache = { sig, val: disc.buildHome({ tracks, byId, artistsOf, plays, history: S.history, liked: S.liked, favArtists: S.favArtists,
+      signals: S.signals, dismissed: new Set(S.dismissed), now: Date.now() }) };
+  }
+  return recsCache.val;
+}
+/** One song shelf of Home by its key: mix, heavy, discover, forgotten or because:<artist>. */
+function recShelf(key) {
+  const h = homeRecs();
+  if (key.startsWith("because:")) return h.because.find((b) => b.key === key) || null;
+  return { mix: h.mix, heavy: h.heavy, discover: h.discover, forgotten: h.forgotten }[key] || null;
+}
+/** "Not interested": a song or a whole shelf stops being suggested (Settings brings them back). */
+function dismiss(keys) {
+  const add = [].concat(keys).filter((k) => !S.dismissed.includes(k));
+  S.dismissed = [...S.dismissed, ...add].slice(-500);
+  recsVer++;
+  save();
+}
+/** Hide a whole Home shelf, e.g. "discover" or "because:<artist>". */
+function hideShelf(key, title) {
+  dismiss(key);
+  if (location.hash === `#/rec/${enc(key)}`) go("#/");
+  refreshAll();
+  toast(`Hidden: ${title}. Bring it back in Settings`);
+}
+function clearHistory() {
+  S.plays = {}; S.recents = []; S.history = []; S.signals = {}; recsVer++;
+  save(); refreshAll(); toast("History cleared");
+}
+/** How a song was left, kept on this device for suggestions: "skip", "complete" or "replay". */
+function signal(id, kind) {
+  if (!id || !kind) return;
+  const s = S.signals[id] || (S.signals[id] = { s: 0, c: 0, r: 0 });
+  if (kind === "skip") { s.s++; s.at = Date.now(); } else if (kind === "complete") s.c++; else if (kind === "replay") s.r++;
+  recsVer++;
+  save();
+}
+/** Leaving the playing song for another one (by the user or by itself): note whether it was skipped or heard through. */
+function leavingCurrent(opts = {}) {
+  if (!Q.current) return;
+  signal(Q.current, disc.leaving({ ...opts, counted: ui.countedPlay, heardSec: engine.currentTime || 0,
+    durationSec: engine.duration || byId.get(Q.current)?.duration || 0 }));
+}
+const avoidInMixes = (id) => S.dismissed.includes(id) || disc.skipsMuch(S.signals, plays, id);
+
+/* ------------------------------------------------------------------ search */
+/** Songs matching `q`, best first, one per recording (forgives typos and accents; see discover.js). */
+function searchHits(q) {
+  const liked = likedSet(), since = Date.now() - 30 * disc.DAY;
+  const recentIds = new Set((S.history || []).filter((h) => Date.parse(h.at) > since).map((h) => h.id));
+  return disc.searchSongs(tracks, q, { plays, isLiked: (id) => liked.has(id), recentIds, lyricsFor });
+}
 function searchTracks(q) {
-  const s = q.toLowerCase().trim();
-  if (!s) return [];
-  return tracks
-    .map((t) => {
-      const hay = [t.title, t.album, ...artistsOf(t)].join(" ").toLowerCase();
-      let score = 0;
-      if (t.name.toLowerCase().startsWith(s)) score += 3;
-      if (hay.includes(s)) score += 1;
-      if (score === 0 && s.split(/\s+/).every((w) => hay.includes(w))) score = 0.5;
-      return [score, t];
-    })
-    .filter(([sc]) => sc > 0)
-    .sort((a, b) => b[0] - a[0])
-    .map(([, t]) => t);
+  return searchHits(q).map((x) => x.t);
+}
+/** Where a song in the results comes from, when it isn't the streamed Nocturne library. */
+function sourceLabel(t) {
+  return t.device ? "On this phone" : t.imported ? "Your files" : "Nocturne";
 }
 
 /* ------------------------------------------------------------------ queue */
@@ -312,10 +371,13 @@ function upcoming(limit = 50) {
 
 function next({ auto = false, crossfade = false } = {}) {
   if (auto && Q.repeat === "one") {
+    signal(Q.current, "replay");
+    ui.countedPlay = false; // hearing it again counts as another play
     engine.seek(0);
     engine.play();
     return;
   }
+  leavingCurrent({ auto, crossfade });
   const n = peekNext();
   if (!n) {
     // end of context: stop on the first track, like a record ending
@@ -691,6 +753,7 @@ function renderView(resetScroll = true) {
   else if (r.name === "playlist") html = viewCollection("playlist:" + r.arg);
   else if (r.name === "liked") html = viewCollection("liked");
   else if (r.name === "mix") html = viewCollection("mix:" + r.arg);
+  else if (r.name === "rec") html = viewCollection("rec:" + r.arg);
   else if (r.name === "songs") html = viewCollection("library");
   else if (r.name === "library") { setPageColor("#121212"); html = `<div class="m-library"></div>`; }
   else if (r.name === "new") html = viewNew();
@@ -941,33 +1004,61 @@ function viewHome() {
   const recents = S.recents.map((r) => coll(r.key)).filter(Boolean).slice(0, 8);
   const albums = allAlbums().filter((a) => !a.single).map((a) => coll("album:" + a.name));
   const singles = allAlbums().filter((a) => a.single).map((a) => coll("album:" + a.name));
-  const mixes = Object.keys(MIXES).map((k) => coll("mix:" + k)).filter((c) => c.ids.length);
+  const rec = homeRecs();
+  const mixes = [...(rec.mix ? [coll("rec:mix")] : []), ...Object.keys(MIXES).map((k) => coll("mix:" + k))].filter((c) => c && c.ids.length);
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
   const top = tracks.filter((t) => plays(t.id) > 0).sort((a, b) => plays(b.id) - plays(a.id)).slice(0, 5);
   const favs = S.favArtists.map((n) => coll("artist:" + n)).filter(Boolean);
   const pls = S.playlists.map((p) => coll("playlist:" + p.id)).filter(Boolean);
   const added = albumsByAdded().slice(0, 10);
   const resume = cur && engine.paused && engine.currentTime > 5 ? cur : null;
+  const unfinished = rec.continueListening.map(nextUpCard).filter(Boolean);
+  const toLove = rec.albums ? rec.albums.names.map((n) => coll("album:" + n)).filter(Boolean) : [];
   return `<div class="page-bg"></div><div class="view-pad">
     ${tracks.length ? "" : deviceCard()}
     <div class="home-head"><button class="avatar-sm m-only" data-act="account" title="Account">${avatarInner()}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
-    ${resume ? `<section class="shelf"><div class="shelf-head"><h2>Continue listening</h2></div>
-      <div class="resume-card" data-act="toggle"><img src="${trackArt(resume).url}" alt=""><div class="rc-txt"><b>${esc(resume.title)}</b><span>${esc(artistsOf(resume).join(", "))}</span>
+    ${resume || unfinished.length ? `<section class="shelf"><div class="shelf-head"><div><h2>Continue listening</h2>${unfinished.length ? `<p class="why">${resume ? "Where you stopped, and albums you haven't finished" : "Albums you started and haven't finished"}</p>` : ""}</div></div>
+      ${resume ? `<div class="resume-card" data-act="toggle"><img src="${trackArt(resume).url}" alt=""><div class="rc-txt"><b>${esc(resume.title)}</b><span>${esc(artistsOf(resume).join(", "))}</span>
       <div class="rc-bar"><i style="width:${(engine.duration ? (engine.currentTime / engine.duration) * 100 : 0).toFixed(1)}%"></i></div><small>${fmt(Math.max(0, (engine.duration || resume.duration) - engine.currentTime))} left</small></div>
-      <span class="play-fab" aria-hidden="true">${icon("play")}</span></div></section>` : ""}
+      <span class="play-fab" aria-hidden="true">${icon("play")}</span></div>` : ""}
+      ${unfinished.length ? `<div class="cards${resume ? " after-resume" : ""}">${unfinished.join("")}</div>` : ""}</section>` : ""}
     ${shelf("Recently played", recents.map((c) => card(c, { round: c.type === "artist" })), "#/recent")}
     ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })), "#/discover")}
-    ${top.length ? `<section class="shelf"><div class="shelf-head"><h2>Your most played</h2><a class="more" href="#/mix/onrepeat">Show all</a></div>${trackTable({ key: "mix:onrepeat", ids: top.map((t) => t.id) }, { compact: true, playsCol: true })}</section>` : ""}
+    ${rec.heavy ? songShelf(rec.heavy) : top.length ? `<section class="shelf"><div class="shelf-head"><h2>Your most played</h2><a class="more" href="#/mix/onrepeat">Show all</a></div>${trackTable({ key: "mix:onrepeat", ids: top.map((t) => t.id) }, { compact: true, playsCol: true })}</section>` : ""}
+    ${rec.because.map(songShelf).join("")}
     ${shelf("Recently added", added.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })), "#/albums")}
     ${shelf("Your playlists", pls.map((c) => card(c)), "#/playlists")}
     ${shelf("Your favorite artists", favs.map((c) => card(c, { round: true })), "#/favorites")}
+    ${rec.discover ? songShelf(rec.discover) : ""}
+    ${toLove.length ? `<section class="shelf rec">${recHead(rec.albums)}<div class="cards">${toLove.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })).join("")}</div></section>` : ""}
+    ${rec.forgotten ? songShelf(rec.forgotten) : ""}
     ${shelf("Your albums", albums.map((c) => card(c)))}
     ${shelf("Singles", singles.map((c) => card(c)))}
     ${shelf("Artists in your library", artists.map((c) => card(c, { round: true })))}
     <div class="footnote"><p>${isAdmin() ? "Tip: drag audio files anywhere to add them. " : ""}Press <kbd>?</kbd> for keyboard shortcuts.</p></div>
   </div>`;
+}
+
+/** A suggestion shelf's heading: what it is, why it's here, and a way to say "not interested". */
+function recHead(r, more) {
+  return `<div class="shelf-head"><div><h2>${esc(r.title)}</h2><p class="why">${esc(r.reason)}</p></div><div class="sh-tools">${more ? `<a class="more" href="${more}">Show all</a>` : ""}
+    <button class="icon-btn rec-x" data-act="rec-dismiss" data-key="${esc(r.key)}" data-title="${esc(r.title)}" title="Not interested" aria-label="Not interested in ${esc(r.title)}">${icon("close")}</button></div></div>`;
+}
+/** A shelf of suggested songs: the first five, the rest a click away. */
+function songShelf(r) {
+  return `<section class="shelf rec">${recHead(r, `#/rec/${enc(r.key)}`)}${trackTable({ key: "rec:" + r.key, ids: r.ids.slice(0, 5) }, { compact: true })}</section>`;
+}
+/** An album you've part-heard: opens the album; play starts at the first song you haven't heard. */
+function nextUpCard(r) {
+  const c = coll("album:" + r.album);
+  if (!c) return "";
+  const btn = isCtxPlaying(c.key) ? playBtn(c.key)
+    : `<button class="play-fab" data-act="play-track" data-tid="${esc(r.next.id)}" data-ctx="${esc(c.key)}" aria-label="Play ${esc(r.next.title)}">${icon("play")}</button>`;
+  return `<div class="card ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
+    <div class="art"><img src="${c.art.url}" alt="" loading="lazy">${btn}</div>
+    <div class="t">${esc(c.name)}</div><div class="s">Next: ${esc(r.next.title)}</div></div>`;
 }
 
 function viewSearch(q) {
@@ -1016,12 +1107,18 @@ function rememberSearch(q) {
   const list = [q, ...recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 10);
   localStorage.setItem(SEARCHES_KEY, JSON.stringify(list));
 }
-/** Suggestions while typing: names in your library that start with what you typed. */
+/** Suggestions while typing: names in your library that start with what you typed (accents and case don't matter). */
 function searchSuggestions(q) {
-  const s = q.trim().toLowerCase();
+  const s = disc.norm(q);
   if (!s) return [];
   const names = [...allArtists().map((a) => a.name), ...allAlbums().map((a) => a.name), ...tracks.map((t) => t.name), ...S.playlists.map((p) => p.name)];
-  return [...new Set(names)].filter((n) => n.toLowerCase().startsWith(s) && n.toLowerCase() !== s).slice(0, 5);
+  const seen = new Set();
+  return names.filter((n) => {
+    const k = disc.norm(n);
+    if (!k.startsWith(s) || k === s || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  }).slice(0, 5);
 }
 
 function searchResults(q) {
@@ -1038,17 +1135,26 @@ function searchResults(q) {
     return `<div class="view-pad">${recHtml}<div class="shelf-head" style="margin-top:8px"><h2>Browse all</h2></div>
       <div class="browse">${tiles.map((c) => `<div class="genre" data-href="${c.href}" style="background:${c.art.color}">${esc(c.name)}<img src="${c.art.url}" alt=""></div>`).join("")}</div></div>`;
   }
-  const songs = searchTracks(q);
-  const s = q.toLowerCase();
-  const artists = allArtists().filter((a) => a.name.toLowerCase().includes(s)).map((a) => coll("artist:" + a.name));
-  const albums = allAlbums().filter((a) => a.name.toLowerCase().includes(s) || songs.some((t) => t.album === a.name)).map((a) => coll("album:" + a.name));
-  const pls = S.playlists.filter((p) => p.name.toLowerCase().includes(s)).map((p) => coll("playlist:" + p.id));
-  const gs = genres().filter((g) => g.toLowerCase().includes(s)).map((g) => coll("genre:" + g));
+  // the same matching as the Android app: typos, accents and word starts forgiven, best match first
+  const hits = searchHits(q);
+  const songs = hits.map((x) => x.t);
+  const ranked = (list, fit) => list.map((x) => [x, fit(x)]).filter(([, sc]) => sc > 0).sort((a, b) => b[1] - a[1]).map(([x]) => x);
+  const artists = ranked(allArtists(), (a) => { const sc = disc.score(q, a.name); return sc && sc + Math.min(a.main, 20) / 40; }).map((a) => coll("artist:" + a.name)).filter(Boolean);
+  const albums = ranked(allAlbums(), (a) => Math.max(disc.score(q, a.name) * 1.1, disc.score(q, a.artist) * 0.8)).map((a) => coll("album:" + a.name)).filter(Boolean);
+  const pls = ranked(S.playlists, (p) => disc.score(q, p.name)).map((p) => coll("playlist:" + p.id));
+  const gs = ranked(genres(), (g) => disc.score(q, g)).map((g) => coll("genre:" + g));
+  // where each song comes from, said only when it isn't the streamed library, and where else the same recording is
+  const where = new Map(hits.map(({ t, also }) => {
+    const parts = disc.isLocal(t) ? [sourceLabel(t)] : [];
+    const others = [...new Set(also.map(sourceLabel))].filter((x) => x !== sourceLabel(t));
+    if (others.length) parts.push("also in " + others.join(", "));
+    return [t.id, parts.join(" · ")];
+  }));
   const sugg = searchSuggestions(q);
   const suggHtml = sugg.length ? `<div class="suggest">${sugg.map((n) => `<a class="chip" href="#/search/${enc(n)}">${icon("search")}${esc(n)}</a>`).join("")}</div>` : "";
   if (!songs.length && !artists.length && !albums.length && !pls.length && !gs.length)
     return `<div class="view-pad">${suggHtml}</div><div class="empty-state"><div class="es-icon">${icon("search")}</div><h3>No results for "${esc(q)}"</h3><p>Check the spelling, or try fewer or different words. Search covers songs, artists, albums, playlists and genres in your library.</p></div>`;
-  const top = artists.find((a) => a.name.toLowerCase() === s) || (songs[0] ? null : artists[0] || albums[0]);
+  const top = artists.find((a) => disc.norm(a.name) === disc.norm(q)) || (songs[0] ? null : artists[0] || albums[0]);
   const topHtml = top
     ? `<div class="top-result" data-href="${top.href}"><img src="${top.art.url}" style="${top.type === "artist" ? "border-radius:50%" : ""}"><b>${esc(top.name)}</b><div class="s">${esc(top.kind)}</div>${playBtn(top.key)}</div>`
     : `<div class="top-result" data-act="play-track" data-tid="${songs[0].id}" data-ctx="search:${esc(q)}"><img src="${trackArt(songs[0]).url}"><b>${esc(songs[0].name)}</b><div class="s">Song • <b>${esc(artistsOf(songs[0]).join(", "))}</b></div>${playBtn("search:" + q)}</div>`;
@@ -1056,7 +1162,7 @@ function searchResults(q) {
   return `<div class="view-pad" style="padding-top:24px">
     <div class="search-top">
       <section><div class="shelf-head"><h2>Top result</h2></div>${topHtml}</section>
-      <section><div class="shelf-head"><h2>Songs</h2></div><div class="song-list tracks" style="padding:0">${songs.slice(0, 4).map((t, i) => trackRow(t, i, { ctx: "search:" + q, compact: true })).join("")}</div></section>
+      <section><div class="shelf-head"><h2>Songs</h2></div><div class="song-list tracks" style="padding:0">${songs.slice(0, 4).map((t, i) => trackRow(t, i, { ctx: "search:" + q, compact: true, tag: where.get(t.id) })).join("")}</div></section>
     </div>
     ${shelf("Artists", artists.map((c) => card(c, { round: true })))}
     ${shelf("Albums", albums.map((c) => card(c)))}
@@ -1069,13 +1175,13 @@ function byline(t) {
   return artistsOf(t).map((a) => `<a href="#/artist/${enc(a)}">${esc(a)}</a>`).join(", ");
 }
 
-function trackRow(t, i, { ctx, showAlbum = true, showArt = true, added, compact = false, playsCol = false } = {}) {
+function trackRow(t, i, { ctx, showAlbum = true, showArt = true, added, compact = false, playsCol = false, tag = "" } = {}) {
   const liked = isLiked(t.id);
   const lossless = engine.isLossless(t);
   return `<div class="trow" data-tid="${t.id}" data-ctx="${esc(ctx)}" data-i="${i}" draggable="true">
     <div class="n"><span class="num">${i + 1}</span>${EQBARS}${icon("play", "play")}${icon("pause", "pause")}</div>
     <div class="ti">${showArt ? `<img src="${trackArt(t).url}" alt="" loading="lazy">` : ""}<div class="tt"><div class="name">${esc(t.title)}</div>
-      <div class="by">${lossless ? `<span class="lossless-mark" title="Lossless">${icon("lossless")}</span>` : ""}<span>${byline(t)}</span></div></div></div>
+      <div class="by">${lossless ? `<span class="lossless-mark" title="Lossless">${icon("lossless")}</span>` : ""}<span>${byline(t)}</span>${tag ? `<span class="src-tag">${esc(tag)}</span>` : ""}</div></div></div>
     ${compact ? "" : playsCol ? `<div class="al">${plays(t.id).toLocaleString()}</div>` : showAlbum ? `<div class="al"><a href="#/album/${enc(t.album)}">${esc(t.album)}</a></div>` : ""}
     ${compact ? "" : `<div class="added">${esc(added ?? ago(t.added))}</div>`}
     <div class="dur"><button class="like icon-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" title="${liked ? "Remove from" : "Save to"} Liked Songs">${icon(liked ? "checkCircle" : "plusCircle")}</button><span>${fmt(t.duration)}</span><button class="dots icon-btn" data-act="track-menu" data-tid="${t.id}" title="More options">${icon("more")}</button></div>
@@ -1280,6 +1386,7 @@ function miniRow(t, { now = false, uq = null, up = null } = {}) {
 
 /** Jump to an item in the queue panel. */
 function jumpTo(row) {
+  if (row.dataset.uq != null || row.dataset.up != null) leavingCurrent();
   if (row.dataset.uq != null) {
     const i = +row.dataset.uq;
     const [id] = Q.userQueue.splice(i, 1);
@@ -1958,6 +2065,9 @@ function trackMenu(ids, x, y, { ctx } = {}) {
     ids.some(isDownloaded) ? { label: "Remove download", icon: "trash", run: () => removeDownloads(ids.filter(isDownloaded)) } : null,
     { label: "Add to queue", icon: "queue", run: () => addToQueue(ids) },
     { label: "Play next", icon: "next", run: () => playNext(ids) },
+    /^rec:(because:|discover$|forgotten$)/.test(ctx || "") ? { label: "Not interested", icon: "close", run: () => {
+      dismiss(ids); refreshAll(); toast(ids.length > 1 ? `You won't see these ${ids.length} songs in suggestions` : `You won't see ${t.title} in suggestions`);
+    } } : null,
     "-",
     ...(ids.length === 1 ? [
       { label: "Start station", icon: "radio", run: () => { playContext("radio:track:" + t.id); toast("Starting a station from this song"); } },
@@ -2000,6 +2110,7 @@ function collMenu(key, x, y) {
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
   if (c.type === "album") items.push("-", { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(c.owner)}`) });
+  if (c.type === "rec" && key !== "rec:mix") items.push("-", { label: "Not interested", icon: "close", run: () => hideShelf(key.slice(4), c.name) });
   const rm = [];
   if ((c.type === "album" || c.type === "artist") && libraryItems().some((it) => it.key === key)) {
     rm.push({ label: "Remove from Your Library", icon: "trash", run: () => removeFromLibrary(key) });
@@ -2089,6 +2200,7 @@ function enterAccount(name) {
     try { localStorage.setItem(GUEST_KEY, JSON.stringify(account.pick(S))); } catch { /* quota */ }
   }
   setOwner(name);
+  S.signals = {}; recsVer++; // skips belong to the listening history they came from
   applySynced(null);
 }
 
@@ -2098,6 +2210,7 @@ function leaveAccount({ render = true } = {}) {
   setOwner("");
   let guest = null;
   try { guest = JSON.parse(localStorage.getItem(GUEST_KEY) || "null"); } catch { guest = null; }
+  S.signals = {}; recsVer++;
   applySynced(guest);
   if (render) afterSwitch();
 }
@@ -2153,7 +2266,7 @@ function accountModal() {
     <div class="row"><div class="lbl"><b>Removed songs</b><small>${hiddenList.length ? "Hidden from everyone" : "None"}</small></div></div>
     ${hiddenList.map((t) => `<div class="row sub"><div class="lbl"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><button class="pill-btn ghost" data-unhide="${esc(t.id)}">Put back</button></div>`).join("")}` : ""}
     <h3>Remove</h3>
-    <div class="row"><div class="lbl"><b>Listening history</b><small>Play counts and recently played</small></div><button class="pill-btn ghost danger" data-a="clear-history">Clear</button></div>
+    <div class="row"><div class="lbl"><b>Listening history</b><small>Play counts, recently played and skips</small></div><button class="pill-btn ghost danger" data-a="clear-history">Clear</button></div>
     <div class="row"><div class="lbl"><b>Liked Songs</b><small>${plural(S.liked.length, "song")}</small></div><button class="pill-btn ghost danger" data-a="clear-liked" ${S.liked.length ? "" : "disabled"}>Clear</button></div>
     <div class="row"><div class="lbl"><b>Playlists</b><small>${plural(S.playlists.length, "playlist")}</small></div><button class="pill-btn ghost danger" data-a="clear-playlists" ${S.playlists.length ? "" : "disabled"}>Delete all</button></div>
     <div class="row"><div class="lbl"><b>Downloads</b><small>${plural(S.downloads.length, "song")} on this device</small></div><button class="pill-btn ghost danger" data-a="clear-downloads" ${S.downloads.length ? "" : "disabled"}>Remove all</button></div>
@@ -2183,7 +2296,7 @@ function accountModal() {
         toast("Signed out");
         return;
       case "clear-history":
-        return ask("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; S.history = []; save(); refreshAll(); toast("History cleared"); });
+        return ask("Clear listening history?", "Play counts, recently played and skips will be cleared.", "Clear", clearHistory);
       case "clear-liked":
         return ask("Clear Liked Songs?", `This removes all <b>${S.liked.length}</b> songs from your Liked Songs.`, "Clear", () => { S.liked = []; save(); refreshAll(); toast("Liked Songs cleared"); });
       case "clear-playlists":
@@ -2432,6 +2545,8 @@ function settingsModal() {
     <div class="row"><div class="lbl"><b>Visualizer</b><small>Spectrum bars in the full-screen player</small></div><button class="switch ${st.visualizer ? "on" : ""}" data-sw="visualizer"></button></div>
     <div class="row"><div class="lbl"><b>Accent colour</b></div><div class="swatches">${["#fa2d48", "#1ed760", "#ff9f0a", "#bf5af2", "#0a84ff", "#ffd60a", "#ffffff"].map((c) => `<button class="swatch ${st.accent === c ? "on" : ""}" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join("")}</div></div>
     <div class="row"><div class="lbl"><b>Liquid glass</b><small>Material, frost, tint and refraction</small></div><button class="pill-btn ghost" data-act="glass">Customize ${icon("chevRight")}</button></div>
+    <h3>Suggestions</h3>
+    <div class="row"><div class="lbl"><b>Hidden suggestions</b><small>${S.dismissed.length ? `${plural(S.dismissed.length, "suggestion")} you marked Not interested` : "Nothing hidden"}</small></div><button class="pill-btn ghost" data-act="recs-reset" ${S.dismissed.length ? "" : "disabled"}>Show again</button></div>
     <h3>Equalizer</h3>
     <div class="row" style="padding-top:0"><div class="lbl"><small>Works on everything you play. Boosts are given automatic headroom so they don't clip.</small></div><button class="switch ${st.eqEnabled ? "on" : ""}" data-sw="eqEnabled"></button></div>
     <div class="seg" data-seg="preset" style="margin-bottom:8px">${Object.keys(EQ_PRESETS).map((p) => `<button class="${st.eqPreset === p ? "on" : ""}" data-v="${p}">${p}</button>`).join("")}</div>
@@ -2819,8 +2934,17 @@ document.addEventListener("click", (e) => {
         renderView(false);
         return;
       case "clear-history":
-        confirmModal("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; S.history = []; save(); refreshAll(); toast("History cleared"); });
+        confirmModal("Clear listening history?", "Play counts, recently played and skips will be cleared.", "Clear", clearHistory);
         return;
+      case "rec-dismiss": hideShelf(a.dataset.key, a.dataset.title); return;
+      case "recs-reset": {
+        S.dismissed = []; recsVer++; save(); refreshAll();
+        a.disabled = true;
+        const small = a.closest(".row")?.querySelector("small");
+        if (small) small.textContent = "Nothing hidden";
+        toast("Hidden suggestions are back on Home");
+        return;
+      }
       case "pl-cover": choosePlaylistImage(a.dataset.pid); return;
       case "lib-sort":
         openMenu(r.left, r.bottom + 4, [
@@ -3083,6 +3207,7 @@ function syncUpcoming() {
 engine.addEventListener("advance", (e) => {
   const id = e.detail?.id;
   if (!id) return;
+  if (Q.current) signal(Q.current, id === Q.current ? "replay" : "complete");
   ui.countedPlay = false;
   if (Q.repeat !== "one" || id !== Q.current) {
     const n = peekNext();
@@ -3481,7 +3606,8 @@ function viewNew() {
 }
 
 function stationIds(seed) {
-  const all = tracks.slice();
+  // like the Android app's autoplay: no songs marked Not interested or skipped again and again (unless it's the seed)
+  const all = tracks.filter((t) => seed === "track:" + t.id || !avoidInMixes(t.id));
   const hash = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
   const day = new Date().toDateString();
   const score = (t) => (hash(t.id + seed + day) % 1000) / 1000 - Math.min(plays(t.id), 20) * 0.02;

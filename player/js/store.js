@@ -12,6 +12,9 @@ export const defaults = () => ({
   favArtists: [],         // artist names
   history: [],            // [{id, at}] songs played, newest first
   fxPresets: [],          // [{name, speed, pitch, reverb}]
+  // this device only (not synced to the account), like the Android app's:
+  signals: {},            // trackId -> {s: skipped early, c: heard through, r: played again, at: last skip}
+  dismissed: [],          // song ids and Home shelf keys marked "Not interested"
   settings: {
     volume: 0.8,
     crossfade: 0,
