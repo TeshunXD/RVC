@@ -1,0 +1,76 @@
+package app.nocturne.player
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import app.nocturne.player.playback.PlayerConnection
+import app.nocturne.player.playback.PlayerUi
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Renders the main screens at real phone sizes and saves them as PNGs in build/screens/<size>/,
+ * so the layout can be compared with the design references.
+ */
+abstract class ScreenshotBase(private val size: String) {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun shot(name: String) {
+        rule.mainClock.advanceTimeBy(1500)
+        Thread.sleep(1500)  // let artwork arrive
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        val dir = File("build/screens/$size").apply { mkdirs() }
+        rule.runOnUiThread {
+            val v = rule.activity.window.decorView
+            val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(android.graphics.Canvas(bmp))
+            File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun screens() {
+        val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
+        rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 }
+        rule.waitForIdle()
+        shot("01-home")
+
+        rule.onNodeWithText("New").performClick(); shot("02-new")
+        rule.onNodeWithText("Radio").performClick(); shot("03-radio")
+        rule.onNodeWithText("Library").performClick(); shot("04-library")
+        rule.onNodeWithContentDescription("Search").performClick(); shot("05-search")
+
+        rule.onNodeWithText("Library").performClick()
+        rule.onNodeWithText("Albums").performClick(); shot("06-albums")
+        val album = g.library.state.value.albums.maxBy { it.tracks.size }
+        rule.onAllNodesWithText(album.name).onFirst().performScrollTo().performClick(); shot("07-album")
+        rule.onAllNodesWithText(album.artist).onFirst().performClick(); shot("08-artist")
+
+        // a song in the mini player, then the full player
+        val player = rule.activity.let { a -> MainActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(a) as PlayerConnection }
+        val t = album.tracks.first()
+        player.showForTest(PlayerUi(currentId = t.id, isPlaying = true, queue = album.tracks.map { it.id }, durationMs = t.durationMs))
+        rule.onNodeWithText("Library").performClick(); shot("09-library-mini")
+        rule.onAllNodesWithText(t.title).onFirst().performClick(); shot("10-now-playing")
+        player.showForTest(PlayerUi(currentId = t.id, isPlaying = false, queue = album.tracks.map { it.id }, durationMs = t.durationMs)); shot("11-now-playing-paused")
+        rule.onNodeWithContentDescription("Playing Next").performClick(); shot("12-queue")
+        rule.onNodeWithContentDescription("Lyrics").performClick(); shot("13-lyrics")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = TestApp::class, qualifiers = "w412dp-h915dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotLarge : ScreenshotBase("412x915")
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = TestApp::class, qualifiers = "w360dp-h780dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotSmall : ScreenshotBase("360x780")

@@ -87,7 +87,9 @@ class Catalog(private val ctx: Context, private val db: NocturneDb) {
             if (rel.startsWith("http")) return rel
             // encode spaces etc. in the path, keep the ?v= version
             val (path, query) = rel.split("?", limit = 2).let { it[0] to it.getOrNull(1) }
-            val resolved = URI(base).resolve(URI(null, null, path, null)).toString()
+            // paths may arrive already %-encoded ("Red%20Cells.jpg"); decode first so they aren't encoded twice
+            val plain = java.net.URLDecoder.decode(path.replace("+", "%2B"), "UTF-8")
+            val resolved = URI(base).resolve(URI(null, null, plain, null)).toString()
             return if (query != null) "$resolved?$query" else resolved
         }
 

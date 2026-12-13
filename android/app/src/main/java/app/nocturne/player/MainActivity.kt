@@ -12,6 +12,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -79,10 +88,11 @@ class MainActivity : ComponentActivity() {
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selected: ImageVector)
 private val tabs = listOf(
     Tab("home", "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab("discover", "Discover", Icons.Outlined.Explore, Icons.Filled.Explore),
-    Tab("search", "Search", Icons.Outlined.Search, Icons.Filled.Search),
+    Tab("new", "New", Icons.Outlined.GridView, Icons.Filled.GridView),
+    Tab("radio", "Radio", Icons.Outlined.Sensors, Icons.Filled.Sensors),
     Tab("library", "Library", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
 )
+private val tabRoutes = tabs.map { it.route } + "search"
 
 @Composable
 private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableStateFlow<String?>) {
@@ -91,14 +101,16 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
     val snackbar = remember { SnackbarHostState() }
     val app = remember { AppState(graph, player, nav, scope, snackbar) }
     val entry by nav.currentBackStackEntryAsState()
-    val route = entry?.destination?.route
     val open by openRequest.collectAsState()
     val error by graph.lastError.collectAsState()
     val update by graph.updates.state.collectAsState()
+    val ui by player.ui.collectAsState()
+    // the tab a page belongs to stays lit while you're inside it
+    var currentTab by remember { mutableStateOf("home") }
+    LaunchedEffect(entry) { entry?.destination?.route?.let { r -> if (r in tabRoutes) currentTab = r } }
 
     LaunchedEffect(open) { if (open == "updates") { app.go("settings"); openRequest.value = null } }
     LaunchedEffect(error) { error?.let { app.toast(it); graph.lastError.value = null } }
-    // check on startup, once things have settled
     LaunchedEffect(Unit) { delay(4000); graph.updates.check(manual = false) }
     LaunchedEffect(update) {
         val r = (update as? UpdateState.Available)?.release ?: (update as? UpdateState.Ready)?.release ?: return@LaunchedEffect
@@ -107,46 +119,81 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
         if (res == SnackbarResult.ActionPerformed) app.go("settings") else graph.prefs.set(Prefs.K.dismissedUpdate, r.versionCode)
     }
 
-    CompositionLocalProvider(LocalApp provides app) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val hasMini = ui.currentId != null
+    val inset = navBottom + 10.dp + 62.dp + (if (hasMini) 66.dp else 0.dp) + 8.dp
+
+    CompositionLocalProvider(LocalApp provides app, LocalBottomInset provides inset) {
         Box(Modifier.fillMaxSize().background(N.bg)) {
-            Scaffold(
-                containerColor = N.bg,
-                contentWindowInsets = WindowInsets(0),
-                snackbarHost = { SnackbarHost(snackbar) },
-                bottomBar = {
-                    Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.92f), Color.Black)))) {
-                        MiniPlayer()
-                        NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp, modifier = Modifier.height(64.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
-                            tabs.forEach { t ->
-                                val sel = route == t.route
-                                NavigationBarItem(sel, onClick = { nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
-                                    icon = { Icon(if (sel) t.selected else t.icon, t.label) }, label = { Text(t.label, fontSize = 11.sp) },
-                                    colors = NavigationBarItemDefaults.colors(selectedIconColor = Color.White, selectedTextColor = Color.White, unselectedIconColor = N.sub, unselectedTextColor = N.sub, indicatorColor = Color.Transparent))
-                            }
-                        }
+            NavHost(nav, "home", Modifier.fillMaxSize(), enterTransition = { fadeIn(tween(180)) }, exitTransition = { fadeOut(tween(140)) }) {
+                composable("home") { HomeScreen() }
+                composable("new") { NewScreen() }
+                composable("radio") { RadioScreen() }
+                composable("library") { LibraryScreen() }
+                composable("search") { SearchScreen() }
+                composable("library/playlists") { LibraryPlaylists() }
+                composable("library/artists") { LibraryArtists() }
+                composable("library/albums") { LibraryAlbums() }
+                composable("library/songs") { LibrarySongs() }
+                composable("library/genres") { LibraryGenres() }
+                composable("favorites") { FavoritesScreen() }
+                composable("recent") { RecentScreen() }
+                composable("top") { TopSongsScreen(null) }
+                composable("top/{artist}", listOf(navArgument("artist") { type = NavType.StringType })) { TopSongsScreen(it.arguments?.getString("artist")) }
+                composable("settings") { SettingsScreen() }
+                composable("album/{name}", listOf(navArgument("name") { type = NavType.StringType })) { AlbumScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("artist/{name}", listOf(navArgument("name") { type = NavType.StringType })) { ArtistScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) { PlaylistScreen(it.arguments?.getString("id").orEmpty()) }
+                composable("genre/{name}", listOf(navArgument("name") { type = NavType.StringType })) { GenreScreen(it.arguments?.getString("name").orEmpty()) }
+            }
+
+            // floating mini player and tab bar
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = navBottom + 10.dp)) {
+                MiniPlayer(Modifier.padding(bottom = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TabBar(currentTab, Modifier.weight(1f)) { route ->
+                        if (route == currentTab && entry?.destination?.route != route) nav.popBackStack(route, false)
+                        else nav.navigate(route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
                     }
-                },
-            ) { pad ->
-                NavHost(nav, "home", Modifier.padding(pad), enterTransition = { fadeIn(tween(160)) }, exitTransition = { fadeOut(tween(120)) }) {
-                    composable("home") { HomeScreen() }
-                    composable("discover") { DiscoverScreen() }
-                    composable("search") { SearchScreen() }
-                    composable("library") { LibraryScreen() }
-                    composable("liked") { LikedScreen() }
-                    composable("recent") { RecentScreen() }
-                    composable("settings") { SettingsScreen() }
-                    composable("albums") { GridPage("albums") }
-                    composable("artists") { GridPage("artists") }
-                    composable("playlists") { GridPage("playlists") }
-                    composable("album/{name}", listOf(navArgument("name") { type = NavType.StringType })) { AlbumScreen(it.arguments?.getString("name").orEmpty()) }
-                    composable("artist/{name}", listOf(navArgument("name") { type = NavType.StringType })) { ArtistScreen(it.arguments?.getString("name").orEmpty()) }
-                    composable("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) { PlaylistScreen(it.arguments?.getString("id").orEmpty()) }
-                    composable("genre/{name}", listOf(navArgument("name") { type = NavType.StringType })) { GenreScreen(it.arguments?.getString("name").orEmpty()) }
+                    Spacer(Modifier.width(10.dp))
+                    val searching = currentTab == "search"
+                    Box(
+                        Modifier.size(62.dp).shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black).clip(CircleShape).background(N.bar)
+                            .border(0.5.dp, Color.White.copy(.08f), CircleShape)
+                            .clickable { nav.navigate("search") { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.Search, "Search", tint = if (searching) LocalAccent.current else Color.White, modifier = Modifier.size(28.dp)) }
                 }
             }
-            AnimatedVisibility(app.nowPlayingOpen, enter = slideInVertically(tween(280)) { it }, exit = slideOutVertically(tween(240)) { it }) { NowPlaying() }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = inset))
+
+            AnimatedVisibility(app.nowPlayingOpen, enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200)), exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(260))) { NowPlaying() }
             TrackMenu()
             AddToPlaylistSheet()
+        }
+    }
+}
+
+/** Floating capsule with the four main tabs; the current one is red on a lighter capsule. */
+@Composable
+private fun TabBar(current: String, modifier: Modifier, onSelect: (String) -> Unit) {
+    val accent = LocalAccent.current
+    Row(
+        modifier.height(62.dp).shadow(14.dp, RoundedCornerShape(31.dp), ambientColor = Color.Black, spotColor = Color.Black).clip(RoundedCornerShape(31.dp)).background(N.bar)
+            .border(0.5.dp, Color.White.copy(.08f), RoundedCornerShape(31.dp)).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { t ->
+            val sel = current == t.route
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(27.dp)).background(if (sel) Color.White.copy(.09f) else Color.Transparent)
+                    .clickable(remember { MutableInteractionSource() }, null) { onSelect(t.route) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(if (sel) t.selected else t.icon, t.label, tint = if (sel) accent else Color.White, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(t.label, style = T.tab, color = if (sel) accent else Color.White)
+            }
         }
     }
 }

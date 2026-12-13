@@ -57,6 +57,7 @@ class PureLogicTest {
             Catalog.abs("../Music/Halfblood/First Day Out.mp3?v=9a95c18c49", base))
         assertEquals("https://raw.example/refs/heads/main/player/albums/Halfblood.jpg", Catalog.abs("albums/Halfblood.jpg", base))
         assertNull(Catalog.abs(null, base))
+        assertEquals("https://raw.example/refs/heads/main/player/albums/Red%20Cells.jpg", Catalog.abs("albums/Red%20Cells.jpg", base))
     }
 
     @Test fun parsesTheRealLibrary() {

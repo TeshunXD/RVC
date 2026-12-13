@@ -91,6 +91,9 @@ class PlayerConnection(ctx: Context, private val scope: CoroutineScope) {
     fun removeAt(index: Int) = controller?.removeMediaItem(index)
     fun move(from: Int, to: Int) = controller?.moveMediaItem(from, to)
 
+    /** Screenshot tests show a song without a real player. */
+    @androidx.annotation.VisibleForTesting fun showForTest(ui: PlayerUi) { _ui.value = ui }
+
     fun release() { controller?.release(); controller = null }
 
     companion object {

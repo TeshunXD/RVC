@@ -144,5 +144,8 @@ tasks.withType(Test).configureEach {
     dependsOn "robolectricSdk"
     systemProperty "robolectric.offline", "true"
     systemProperty "robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath
+    // each test class in its own JVM: Robolectric's native graphics can abort when UI tests share one
+    forkEvery = 1
+    maxHeapSize = "2g"
 }
 

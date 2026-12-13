@@ -3,7 +3,8 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    // Google's mirror of Maven Central first: Central rate-limits CI runners (HTTP 429) on large jars
+    repositories { google(); maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral() }
 }
 rootProject.name = "Nocturne"
 include ":app"
