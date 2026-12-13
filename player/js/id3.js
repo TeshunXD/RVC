@@ -32,6 +32,10 @@ export async function readTags(file) {
     if (id === "TIT2") tags.title = decodeText(data);
     else if (id === "TPE1") tags.artist = decodeText(data);
     else if (id === "TALB") tags.album = decodeText(data);
+    else if (id === "TPE2") tags.albumArtist = decodeText(data);
+    else if (id === "TYER" || id === "TDRC") tags.year = decodeText(data);
+    else if (id === "TRCK") tags.track = decodeText(data);
+    else if (id === "TCON") tags.genre = decodeText(data).replace(/^\((\d+)\)$/, "");
     else if (id === "APIC" && !tags.picture) {
       const enc = data[0];
       let p = 1;

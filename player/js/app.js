@@ -4,7 +4,7 @@ import { Engine, EQ_BANDS, EQ_PRESETS } from "./audio.js";
 import { NativeEngine } from "./native-audio.js";
 import * as store from "./store.js";
 import * as account from "./account.js";
-import { readTags } from "./id3.js";
+import { readTags } from "./tags.js";
 
 // Working name — change it here (and in index.html <title>).
 const APP_NAME = "Nocturne";
@@ -152,6 +152,7 @@ const MIXES = {
 const mixArt = (id) => cover("mix:" + id, { title: MIXES[id].name, subtitle: "Made for " + USER });
 
 function playlistArt(p) {
+  if (p.image) return { url: p.image, color: p.color || "rgb(80,80,80)" };
   const ids = p.trackIds.filter((id) => byId.has(id));
   const urls = [...new Set(ids.map((id) => trackArt(byId.get(id)).url))];
   if (urls.length >= 4) {
@@ -219,6 +220,17 @@ function coll(key) {
   }
   if (type === "search") {
     return { key, type, name: `Search: ${arg}`, kind: "Search", ids: searchTracks(arg).map((t) => t.id), art: cover("search", { title: arg }), href: `#/search/${enc(arg)}` };
+  }
+  if (type === "genre") {
+    const list = tracks.filter((t) => t.genre === arg);
+    if (!list.length) return null;
+    return { key, type, name: arg, kind: "Genre", ids: list.map((t) => t.id), art: cover("genre:" + arg, { title: arg, subtitle: "Genre" }),
+      href: `#/genre/${enc(arg)}`, sub: `Genre • ${plural(list.length, "song")}`, owner: APP_NAME };
+  }
+  if (type === "history") {
+    const ids = [...new Set((S.history || []).map((h) => h.id))].filter((id) => byId.has(id));
+    return { key, type, name: "Recently played songs", kind: "History", ids, art: cover("history", { title: "Recently played", subtitle: USER }),
+      href: "#/history", sub: plural(ids.length, "song"), owner: USER };
   }
   if (type === "library") {
     return { key, type, name: "All songs", kind: "Library", ids: tracks.map((t) => t.id), art: cover("library", { title: "All songs" }), href: "#/songs", owner: USER };
@@ -495,12 +507,7 @@ function renderTop() {
         <button class="round home-btn" data-act="home" title="Home"></button>
         <label class="searchbox">${icon("search")}<input id="q" placeholder="What do you want to play?" autocomplete="off" spellcheck="false"><span class="kbd" title="Browse">${icon("list")}</span></label>
       </div>
-      <div class="top-right">
-        ${isAdmin() ? `<button class="pill-btn ghost" data-act="import">${icon("upload")} Import music</button>` : ""}
-        <button class="round" data-act="settings" title="Sound &amp; playback">${icon("sliders")}</button>
-        <button class="round" data-act="keys" title="Keyboard shortcuts">${icon("keyboard")}</button>
-        <button class="avatar" data-act="account" title="${esc(account.currentUser()?.username || "Account")}">${avatarInner()}</button>
-      </div>`;
+      <div class="top-right"></div>`;
     const input = $("#q", el);
     input.addEventListener("input", () => {
       const v = input.value;
@@ -509,7 +516,22 @@ function renderTop() {
       else location.hash = hash;
     });
     input.addEventListener("focus", () => { if (route().name !== "search") location.hash = "#/search/" + enc(input.value); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); searchFocusables()[0]?.focus(); }
+      else if (e.key === "Enter") { rememberSearch(input.value); searchFocusables()[0]?.click(); }
+      else if (e.key === "Escape") { input.value = ""; input.dispatchEvent(new Event("input")); input.blur(); }
+    });
     $(".kbd", el).addEventListener("click", (e) => { e.preventDefault(); go("#/search/"); });
+  }
+  // sign-in state can change at any time: the admin's Import button and the avatar follow it
+  const who = `${account.currentUser()?.username || ""}|${isAdmin()}|${USER}`;
+  const right = $(".top-right", el);
+  if (right.dataset.who !== who) {
+    right.dataset.who = who;
+    right.innerHTML = `${isAdmin() ? `<button class="pill-btn ghost" data-act="import">${icon("upload")} Import music</button>` : ""}
+        <button class="round" data-act="settings" title="Sound &amp; playback">${icon("sliders")}</button>
+        <button class="round" data-act="keys" title="Keyboard shortcuts">${icon("keyboard")}</button>
+        <button class="avatar" data-act="account" title="${esc(account.currentUser()?.username || "Account")}">${avatarInner()}</button>`;
   }
   const home = $(".home-btn", el);
   home.classList.toggle("active", r.name === "home");
@@ -587,13 +609,13 @@ function renderLibraryInto(el, page = false) {
         <button class="icon-btn" data-act="lib-search" title="Search in Your Library">${icon("search")}</button>
         <button class="icon-btn" data-act="create-menu" title="Create">${icon("plus")}</button>
       </div>
-    </div>` : `<div class="lib-head">
+    </div>` : `${navHtml()}<div class="lib-head">
       <button class="lib-title" data-act="collapse-side" title="${st.sidebarCollapsed ? "Expand" : "Collapse"} Your Library">${icon("library")}<span>Your Library</span></button>
       <div class="actions" style="display:flex;gap:4px">
         <button class="create-btn" data-act="create-menu">${icon("plus")} Create</button>
       </div>
     </div>`}
-    ${page ? deviceCard() : ""}
+    ${page ? deviceCard() + mobileNavList() : ""}
     <div class="chips">
       ${filter !== "all" ? `<button class="chip x" data-act="lib-filter" data-v="all" title="Clear filter">${icon("close")}</button>` : ""}
       ${filter === "all" || filter === "playlists" ? chip("playlists", "Playlists") : ""}
@@ -674,6 +696,14 @@ function renderView(resetScroll = true) {
   else if (r.name === "new") html = viewNew();
   else if (r.name === "radio") html = viewRadio();
   else if (r.name === "glass") html = viewGlass();
+  else if (r.name === "discover") html = viewDiscover();
+  else if (r.name === "albums") html = viewAlbums();
+  else if (r.name === "artists") html = viewArtists();
+  else if (r.name === "playlists") html = viewPlaylists();
+  else if (r.name === "favorites") html = viewFavorites();
+  else if (r.name === "recent") html = viewRecent();
+  else if (r.name === "history") html = viewCollection("history");
+  else if (r.name === "genre") html = viewCollection("genre:" + r.arg);
   else html = viewHome();
   v.innerHTML = html;
   // a new page eases in (opacity + transform only, so it runs on the GPU at the screen's refresh rate)
@@ -687,9 +717,216 @@ function renderView(resetScroll = true) {
   bindViewEditable();
   bindMobileSearch();
   bindGlassPage();
+  if (r.name === "search") searchFocusables().forEach((x) => x.tabIndex = 0);
   $$(".m-about.clamp", v).forEach((e) => { if (e.scrollHeight <= e.clientHeight + 2) { e.classList.remove("clamp"); e.removeAttribute("data-act"); } });
   onMainScroll();
   syncPlaying();
+}
+
+/* ------------------------------------------------------------------ navigation pages */
+const NAV = [
+  ["home", "#/", "home", "homeFill", "Home"],
+  ["discover", "#/discover", "sparkle", "sparkle", "Discover"],
+  ["search", "#/search/", "search", "searchBold", "Search"],
+  ["playlists", "#/playlists", "note", "note", "Playlists"],
+  ["albums", "#/albums", "disc", "disc", "Albums"],
+  ["artists", "#/artists", "user", "user", "Artists"],
+  ["favorites", "#/favorites", "heart", "heartFill", "Favorites"],
+  ["recent", "#/recent", "clock", "clock", "Recently Played"],
+];
+
+function navHtml() {
+  const r = route().name;
+  const on = (id) => r === id || (id === "favorites" && r === "liked") || (id === "recent" && r === "history");
+  return `<nav class="side-nav" aria-label="Main">${NAV.map(([id, href, ic, icOn, label]) =>
+    `<a class="nav-item ${on(id) ? "on" : ""}" href="${href}" title="${label}" ${on(id) ? 'aria-current="page"' : ""}>${icon(on(id) ? icOn : ic)}<span>${label}</span></a>`).join("")}
+    <button class="nav-item" data-act="settings" title="Settings">${icon("gear")}<span>Settings</span></button></nav>`;
+}
+
+/** The phone's Library page: the same places, as a list (Apple Music style). */
+function mobileNavList() {
+  const rows = NAV.filter(([id]) => !["home", "search"].includes(id));
+  return `<div class="m-navlist">${rows.map(([, href, ic, , label]) => `<a class="m-nav-row" href="${href}">${icon(ic)}<span class="lbl">${label}</span>${icon("chevRight")}</a>`).join("")}
+    <button class="m-nav-row" data-act="settings">${icon("gear")}<span class="lbl">Settings</span>${icon("chevRight")}</button></div>`;
+}
+
+const pageHead = (title, sub = "") => `<div class="page-head"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>`;
+const grid = (cards) => `<div class="cards wrap page-grid">${cards.join("")}</div>`;
+const emptyState = (title, text, action = "") => `<div class="empty-state"><div class="es-icon">${icon("note")}</div><h3>${title}</h3><p>${text}</p>${action}</div>`;
+const sortChips = (id, opts, cur) => `<div class="chips page-chips">${opts.map(([v, l]) => `<button class="chip ${cur === v ? "on" : ""}" data-act="page-sort" data-page="${id}" data-v="${v}">${l}</button>`).join("")}</div>`;
+
+/** When each album was last added (its newest song), for "Recently added". */
+function albumsByAdded() {
+  const latest = new Map();
+  for (const t of tracks) if (!latest.has(t.album) || (t.added || "") > latest.get(t.album)) latest.set(t.album, t.added || "");
+  return [...latest.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([n]) => coll("album:" + n)).filter(Boolean);
+}
+
+/** Artists who share songs or albums with `name`, most connected first (from your library, not a guess). */
+function similarArtists(name) {
+  const score = new Map();
+  for (const t of tracks) {
+    const as = artistsOf(t);
+    if (as.includes(name)) as.forEach((a) => a !== name && score.set(a, (score.get(a) || 0) + 2));
+  }
+  const mine = new Set(tracks.filter((t) => artistsOf(t).includes(name)).map((t) => t.album));
+  for (const t of tracks) if (mine.has(t.album)) artistsOf(t).forEach((a) => a !== name && score.set(a, (score.get(a) || 0) + 1));
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => coll("artist:" + a)).filter(Boolean);
+}
+
+/** Songs like this one: same artists first, then the same album, then most played. */
+function similarTracks(t, n = 6) {
+  const as = new Set(artistsOf(t));
+  const scored = tracks.filter((x) => x.id !== t.id).map((x) => ({ x, s: artistsOf(x).filter((a) => as.has(a)).length * 3 + (x.album === t.album ? 2 : 0) + Math.min(plays(x.id), 20) / 20 }));
+  return scored.filter((o) => o.s >= 1).sort((a, b) => b.s - a.s).slice(0, n).map((o) => o.x);
+}
+
+const genres = () => {
+  const m = new Map();
+  for (const t of tracks) if (t.genre) m.set(t.genre, (m.get(t.genre) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([g]) => g);
+};
+
+function viewDiscover() {
+  const cur = curTrack();
+  setPageColor(cur ? trackArt(cur).color : "#1d1530");
+  const mixes = Object.keys(MIXES).map((k) => coll("mix:" + k)).filter((c) => c.ids.length);
+  const recent = albumsByAdded().slice(0, 12);
+  const gs = genres();
+  const seedArtist = cur ? cur.artist : S.favArtists[0] || allArtists().sort((a, b) => b.main - a.main)[0]?.name;
+  const similar = seedArtist ? similarArtists(seedArtist) : [];
+  const like = cur ? similarTracks(cur) : [];
+  const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name)).filter(Boolean);
+  const albums = allAlbums().map((a) => coll("album:" + a.name)).filter(Boolean);
+  return `<div class="page-bg"></div><div class="view-pad">
+    ${pageHead("Discover", "Built from the music in your library and what you play.")}
+    ${shelf("Mixes for you", mixes.map((c) => card(c, { sub: esc(c.desc) })))}
+    ${like.length ? `<section class="shelf"><div class="shelf-head"><h2>More like ${esc(cur.name)}</h2></div>${trackTable({ key: "radio:track:" + cur.id, ids: like.map((t) => t.id) }, { compact: true })}</section>` : ""}
+    ${similar.length ? shelf(`Similar to ${esc(seedArtist)}`, similar.map((c) => card(c, { round: true }))) : ""}
+    ${shelf("Recently added", recent.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })), "#/albums")}
+    ${gs.length ? `<section class="shelf"><div class="shelf-head"><h2>Browse by genre</h2></div><div class="browse">${gs.map((g) => { const c = coll("genre:" + g); return `<div class="genre" data-href="${c.href}" style="background:${c.art.color}">${esc(g)}<img src="${c.art.url}" alt=""></div>`; }).join("")}</div></section>` : ""}
+    ${shelf("Browse by artist", artists.map((c) => card(c, { round: true })), "#/artists")}
+    ${shelf("Browse by album", albums.map((c) => card(c)), "#/albums")}
+    <section class="shelf"><div class="shelf-head"><h2>Radio</h2></div><p class="dim">Endless stations from your library. <a class="link" href="#/radio">Open Radio</a></p></section>
+  </div>`;
+}
+
+function viewAlbums() {
+  setPageColor("#1a1a1a");
+  const sort = ui.albumSort || "recent";
+  let list = albumsByAdded();
+  if (sort === "alpha") list.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === "artist") list.sort((a, b) => a.owner.localeCompare(b.owner) || a.name.localeCompare(b.name));
+  if (sort === "plays") list.sort((a, b) => b.ids.reduce((s, id) => s + plays(id), 0) - a.ids.reduce((s, id) => s + plays(id), 0));
+  return `<div class="page-bg"></div><div class="view-pad">
+    ${pageHead("Albums", plural(list.length, "album") + " and singles")}
+    ${sortChips("albums", [["recent", "Recently added"], ["alpha", "A–Z"], ["artist", "Artist"], ["plays", "Most played"]], sort)}
+    ${list.length ? grid(list.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` }))) : emptyState("No albums yet", "Albums show up here when songs are added.")}
+  </div>`;
+}
+
+function viewArtists() {
+  setPageColor("#1a1a1a");
+  const sort = ui.artistSort || "songs";
+  let list = allArtists();
+  if (sort === "alpha") list.sort((a, b) => a.name.localeCompare(b.name));
+  else if (sort === "plays") list.sort((a, b) => coll("artist:" + b.name).ids.reduce((s, id) => s + plays(id), 0) - coll("artist:" + a.name).ids.reduce((s, id) => s + plays(id), 0));
+  else list.sort((a, b) => b.main + b.feat - (a.main + a.feat) || a.name.localeCompare(b.name));
+  const cards = list.map((a) => coll("artist:" + a.name)).filter(Boolean)
+    .map((c) => card(c, { round: true, sub: `${S.favArtists.includes(c.name) ? "Favorite · " : ""}${plural(c.ids.length, "song")}` }));
+  return `<div class="page-bg"></div><div class="view-pad">
+    ${pageHead("Artists", plural(list.length, "artist") + " in your library")}
+    ${sortChips("artists", [["songs", "Most songs"], ["alpha", "A–Z"], ["plays", "Most played"]], sort)}
+    ${cards.length ? grid(cards) : emptyState("No artists yet", "Artists show up here when songs are added.")}
+  </div>`;
+}
+
+function viewPlaylists() {
+  setPageColor("#1a1a1a");
+  const list = [coll("liked"), ...S.playlists.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.created || "").localeCompare(a.created || "")).map((p) => coll("playlist:" + p.id))].filter(Boolean);
+  return `<div class="page-bg"></div><div class="view-pad">
+    <div class="page-head row-head">${`<div><h1>Playlists</h1><p>${plural(S.playlists.length, "playlist")} you made</p></div>`}<button class="pill-btn" data-act="new-playlist">${icon("plus")} New playlist</button></div>
+    ${grid(list.map((c) => card(c, { sub: c.type === "liked" ? plural(c.ids.length, "song") : `${c.playlist.pinned ? "Pinned · " : ""}${plural(c.ids.length, "song")}` })))}
+    ${S.playlists.length ? "" : emptyState("Make your first playlist", "Collect songs in any order, give it a name and a cover, and play it anywhere.", `<button class="pill-btn" data-act="new-playlist">Create playlist</button>`)}
+  </div>`;
+}
+
+function viewFavorites() {
+  setPageColor(hexToRgb(S.settings.accent));
+  const liked = coll("liked");
+  const favArtists = S.favArtists.map((n) => coll("artist:" + n)).filter(Boolean);
+  const pinned = S.playlists.filter((p) => p.pinned).map((p) => coll("playlist:" + p.id)).filter(Boolean);
+  const albums = allAlbums().map((a) => coll("album:" + a.name)).filter((c) => c && c.ids.length > 1 && c.ids.every((id) => isLiked(id)));
+  const nothing = !liked.ids.length && !favArtists.length && !pinned.length;
+  return `<div class="page-bg"></div><div class="view-pad">
+    ${pageHead("Favorites", "Songs you liked, artists you follow and playlists you pinned.")}
+    ${liked.ids.length ? `<section class="shelf"><div class="shelf-head"><h2><a href="#/liked">Liked Songs</a></h2><a class="more" href="#/liked">Show all ${liked.ids.length}</a></div>${trackTable({ ...liked, ids: liked.ids.slice(0, 8) }, { compact: true })}</section>` : ""}
+    ${shelf("Favorite artists", favArtists.map((c) => card(c, { round: true })))}
+    ${shelf("Albums you've liked every song on", albums.map((c) => card(c)))}
+    ${shelf("Pinned playlists", pinned.map((c) => card(c)))}
+    ${nothing ? emptyState("Nothing here yet", `Tap ${icon("plusCircle")} on a song to like it, follow an artist from their page, or pin a playlist from its ${icon("more")} menu.`) : ""}
+  </div>`;
+}
+
+/** Day headings for the listening history. */
+function dayLabel(iso) {
+  const d = new Date(iso), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
+  return d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+function viewRecent() {
+  setPageColor("#1a1a1a");
+  const ctxs = S.recents.map((r) => coll(r.key)).filter(Boolean);
+  const hist = (S.history || []).filter((h) => byId.has(h.id)).slice(0, 100);
+  const groups = [];
+  for (const h of hist) {
+    const label = dayLabel(h.at);
+    let g = groups[groups.length - 1];
+    if (!g || g.label !== label) groups.push((g = { label, ids: [] }));
+    g.ids.push(h.id);
+  }
+  return `<div class="page-bg"></div><div class="view-pad">
+    <div class="page-head row-head"><div><h1>Recently Played</h1><p>Your listening history on this account.</p></div>${hist.length ? `<button class="pill-btn ghost" data-act="clear-history">Clear history</button>` : ""}</div>
+    ${shelf("Albums, artists and playlists", ctxs.map((c) => card(c, { round: c.type === "artist" })))}
+    ${groups.map((g) => `<section class="shelf history-day"><div class="shelf-head"><h2>${g.label}</h2></div>${trackTable({ key: "history", ids: g.ids }, { compact: true })}</section>`).join("")}
+    ${!hist.length && !ctxs.length ? emptyState("Nothing played yet", "Songs you listen to show up here, newest first.", `<a class="pill-btn" href="#/discover">Find something to play</a>`) : ""}
+  </div>`;
+}
+
+/** "#123456" → "rgb(…)" for page colours. */
+function hexToRgb(hex) {
+  const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(hex || "");
+  return m ? `rgb(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)})` : "#3a1520";
+}
+
+/** Upload a cover for a playlist (squared and shrunk so it syncs quickly). */
+function choosePlaylistImage(pid) {
+  const p = S.playlists.find((x) => x.id === pid);
+  if (!p) return;
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.onchange = async () => {
+    const f = input.files[0];
+    if (!f) return;
+    try {
+      const img = await createImageBitmap(f);
+      const side = Math.min(img.width, img.height), size = 400;
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+      p.image = c.toDataURL("image/jpeg", 0.82);
+      p.color = (await averageColor(p.image)).color;
+      save();
+      refreshAll();
+      toast("Playlist cover updated");
+    } catch { toast("Couldn't open that image"); }
+  };
+  input.click();
 }
 
 function viewHome() {
@@ -706,13 +943,26 @@ function viewHome() {
   const singles = allAlbums().filter((a) => a.single).map((a) => coll("album:" + a.name));
   const mixes = Object.keys(MIXES).map((k) => coll("mix:" + k)).filter((c) => c.ids.length);
   const artists = allArtists().sort((a, b) => b.main - a.main || b.feat - a.feat).map((a) => coll("artist:" + a.name));
+  const top = tracks.filter((t) => plays(t.id) > 0).sort((a, b) => plays(b.id) - plays(a.id)).slice(0, 5);
+  const favs = S.favArtists.map((n) => coll("artist:" + n)).filter(Boolean);
+  const pls = S.playlists.map((p) => coll("playlist:" + p.id)).filter(Boolean);
+  const added = albumsByAdded().slice(0, 10);
+  const resume = cur && engine.paused && engine.currentTime > 5 ? cur : null;
   return `<div class="page-bg"></div><div class="view-pad">
     ${tracks.length ? "" : deviceCard()}
     <div class="home-head"><button class="avatar-sm m-only" data-act="account" title="Account">${avatarInner()}</button><h1 class="greet">${greet}</h1></div>
     <div class="quick">${quick.map((c) => `<div class="quick-item ${isCtxPlaying(c.key) ? "playing" : ""}" data-href="${c.href}" data-ctx="${esc(c.key)}">
       <img src="${c.art.url}" alt=""><b>${esc(c.name)}</b>${isCtxPlaying(c.key) ? EQBARS : ""}${playBtn(c.key, "")}</div>`).join("")}</div>
-    ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })))}
-    ${shelf("Recently played", recents.map((c) => card(c, { round: c.type === "artist" })))}
+    ${resume ? `<section class="shelf"><div class="shelf-head"><h2>Continue listening</h2></div>
+      <div class="resume-card" data-act="toggle"><img src="${trackArt(resume).url}" alt=""><div class="rc-txt"><b>${esc(resume.title)}</b><span>${esc(artistsOf(resume).join(", "))}</span>
+      <div class="rc-bar"><i style="width:${(engine.duration ? (engine.currentTime / engine.duration) * 100 : 0).toFixed(1)}%"></i></div><small>${fmt(Math.max(0, (engine.duration || resume.duration) - engine.currentTime))} left</small></div>
+      <span class="play-fab" aria-hidden="true">${icon("play")}</span></div></section>` : ""}
+    ${shelf("Recently played", recents.map((c) => card(c, { round: c.type === "artist" })), "#/recent")}
+    ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })), "#/discover")}
+    ${top.length ? `<section class="shelf"><div class="shelf-head"><h2>Your most played</h2><a class="more" href="#/mix/onrepeat">Show all</a></div>${trackTable({ key: "mix:onrepeat", ids: top.map((t) => t.id) }, { compact: true, playsCol: true })}</section>` : ""}
+    ${shelf("Recently added", added.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })), "#/albums")}
+    ${shelf("Your playlists", pls.map((c) => card(c)), "#/playlists")}
+    ${shelf("Your favorite artists", favs.map((c) => card(c, { round: true })), "#/favorites")}
     ${shelf("Your albums", albums.map((c) => card(c)))}
     ${shelf("Singles", singles.map((c) => card(c)))}
     ${shelf("Artists in your library", artists.map((c) => card(c, { round: true })))}
@@ -726,26 +976,66 @@ function viewSearch(q) {
     <div class="search-results">${searchResults(q)}</div>`;
 }
 
+const searchFocusables = () => $$("#view .search-results :is(.top-result, .trow, .card, .chip, .genre)");
+// arrow keys move through the results; Enter opens or plays the one you're on
+document.addEventListener("keydown", (e) => {
+  const el = document.activeElement;
+  if (!el || !el.closest?.("#view .search-results")) return;
+  const list = searchFocusables();
+  const i = list.indexOf(el);
+  if (i < 0) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); list[Math.min(i + 1, list.length - 1)].focus(); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); (i === 0 ? $("#q") || $(".m-q") : list[i - 1])?.focus(); }
+  else if (e.key === "Enter") {
+    e.preventDefault(); e.stopPropagation();
+    rememberSearch(route().arg);
+    if (el.classList.contains("trow")) el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    else el.click();
+  }
+}, true);
+// clicking any result counts as a search worth remembering
+document.addEventListener("click", (e) => { if (route().name === "search" && e.target.closest?.("#view .search-results :is(.top-result, .trow, .card, .genre)")) rememberSearch(route().arg); }, true);
+
 function bindMobileSearch() {
   const input = $("#view .m-q");
   if (!input) return;
   input.addEventListener("input", () => {
     history.replaceState(history.state, "", "#/search/" + enc(input.value));
     $("#view .search-results").innerHTML = searchResults(input.value);
+    searchFocusables().forEach((x) => x.tabIndex = 0);
     syncPlaying();
   });
-  input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { rememberSearch(input.value); input.blur(); } });
+}
+
+const SEARCHES_KEY = "nocturne.searches";
+const recentSearches = () => { try { return JSON.parse(localStorage.getItem(SEARCHES_KEY)) || []; } catch { return []; } };
+function rememberSearch(q) {
+  q = (q || "").trim();
+  if (q.length < 2) return;
+  const list = [q, ...recentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 10);
+  localStorage.setItem(SEARCHES_KEY, JSON.stringify(list));
+}
+/** Suggestions while typing: names in your library that start with what you typed. */
+function searchSuggestions(q) {
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  const names = [...allArtists().map((a) => a.name), ...allAlbums().map((a) => a.name), ...tracks.map((t) => t.name), ...S.playlists.map((p) => p.name)];
+  return [...new Set(names)].filter((n) => n.toLowerCase().startsWith(s) && n.toLowerCase() !== s).slice(0, 5);
 }
 
 function searchResults(q) {
   if (!q.trim()) {
+    const rec = recentSearches();
+    const recHtml = rec.length ? `<div class="shelf-head" style="margin-top:8px"><h2>Recent searches</h2><button class="more" data-act="search-clear-all">Clear</button></div>
+      <div class="recent-searches">${rec.map((r) => `<span class="rs-item"><a class="chip" href="#/search/${enc(r)}" data-search="${esc(r)}">${icon("clock")}${esc(r)}</a><button class="rs-x" data-act="search-forget" data-q="${esc(r)}" aria-label="Remove ${esc(r)}">${icon("close")}</button></span>`).join("")}</div>` : "";
     const tiles = [
       ...Object.keys(MIXES).map((k) => coll("mix:" + k)),
       ...allAlbums().map((a) => coll("album:" + a.name)),
       ...allArtists().map((a) => coll("artist:" + a.name)),
       coll("library"),
     ].filter((c) => c && c.ids.length);
-    return `<div class="view-pad"><div class="shelf-head" style="margin-top:8px"><h2>Browse all</h2></div>
+    return `<div class="view-pad">${recHtml}<div class="shelf-head" style="margin-top:8px"><h2>Browse all</h2></div>
       <div class="browse">${tiles.map((c) => `<div class="genre" data-href="${c.href}" style="background:${c.art.color}">${esc(c.name)}<img src="${c.art.url}" alt=""></div>`).join("")}</div></div>`;
   }
   const songs = searchTracks(q);
@@ -753,8 +1043,11 @@ function searchResults(q) {
   const artists = allArtists().filter((a) => a.name.toLowerCase().includes(s)).map((a) => coll("artist:" + a.name));
   const albums = allAlbums().filter((a) => a.name.toLowerCase().includes(s) || songs.some((t) => t.album === a.name)).map((a) => coll("album:" + a.name));
   const pls = S.playlists.filter((p) => p.name.toLowerCase().includes(s)).map((p) => coll("playlist:" + p.id));
-  if (!songs.length && !artists.length && !albums.length && !pls.length)
-    return `<div class="empty"><h3>No results found for "${esc(q)}"</h3><p>Please make sure your words are spelled correctly, or use fewer or different keywords.</p></div>`;
+  const gs = genres().filter((g) => g.toLowerCase().includes(s)).map((g) => coll("genre:" + g));
+  const sugg = searchSuggestions(q);
+  const suggHtml = sugg.length ? `<div class="suggest">${sugg.map((n) => `<a class="chip" href="#/search/${enc(n)}">${icon("search")}${esc(n)}</a>`).join("")}</div>` : "";
+  if (!songs.length && !artists.length && !albums.length && !pls.length && !gs.length)
+    return `<div class="view-pad">${suggHtml}</div><div class="empty-state"><div class="es-icon">${icon("search")}</div><h3>No results for "${esc(q)}"</h3><p>Check the spelling, or try fewer or different words. Search covers songs, artists, albums, playlists and genres in your library.</p></div>`;
   const top = artists.find((a) => a.name.toLowerCase() === s) || (songs[0] ? null : artists[0] || albums[0]);
   const topHtml = top
     ? `<div class="top-result" data-href="${top.href}"><img src="${top.art.url}" style="${top.type === "artist" ? "border-radius:50%" : ""}"><b>${esc(top.name)}</b><div class="s">${esc(top.kind)}</div>${playBtn(top.key)}</div>`
@@ -768,7 +1061,8 @@ function searchResults(q) {
     ${shelf("Artists", artists.map((c) => card(c, { round: true })))}
     ${shelf("Albums", albums.map((c) => card(c)))}
     ${shelf("Playlists", pls.map((c) => card(c)))}
-  </div>`;
+    ${shelf("Genres", gs.map((c) => card(c)))}
+  </div>`.replace('<div class="view-pad" style="padding-top:24px">', `<div class="view-pad" style="padding-top:24px">${suggHtml}`);
 }
 
 function byline(t) {
@@ -824,7 +1118,7 @@ function viewCollection(key) {
     <div class="hero">
       <div class="hero-bg" style="background-image:url(${c.art.url})"></div>
       <div class="hero-card">
-      <img class="art" src="${c.art.url}" alt="">
+      ${isPl ? `<button class="art pl-cover" data-act="pl-cover" data-pid="${c.playlist.id}" title="Choose a cover"><img src="${c.art.url}" alt=""><span>${icon("edit")}Choose photo</span></button>` : `<img class="art" src="${c.art.url}" alt="">`}
       <div class="info">
         <div class="kind">${c.kind}</div>
         <h1 class="${titleSize(c.name)}" ${isPl ? 'contenteditable="true" data-edit="name" spellcheck="false"' : ""}>${esc(c.name)}</h1>
@@ -880,6 +1174,7 @@ function viewArtist(name) {
     <div class="view-pad" style="padding-top:40px">
       ${shelf("Discography", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} • ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
+      ${shelf("Fans also like", similarArtists(name).map((a) => card(a, { round: true, sub: "Worked with " + esc(name) })))}
     </div>`;
 }
 
@@ -1673,6 +1968,7 @@ function trackMenu(ids, x, y, { ctx } = {}) {
       "-",
       { label: "Copy song name", icon: "edit", run: () => navigator.clipboard?.writeText(`${t.title} — ${artistsOf(t).join(", ")}`).then(() => toast("Copied")) },
     ] : []),
+    ...(ids.length === 1 && byId.get(ids[0])?.imported ? [{ label: "Edit details", icon: "edit", run: () => editDetailsModal(ids[0]) }] : []),
     ...(ids.every((id) => byId.get(id)?.imported) ? ["-", { label: ids.length > 1 ? `Remove ${ids.length} imported songs` : "Remove from library", icon: "trash", danger: true, run: () => removeImported(ids) }] : []),
     ...(isAdmin() && ids.every((id) => !byId.get(id)?.imported && !byId.get(id)?.device) ? ["-", { label: ids.length > 1 ? `Remove ${ids.length} songs for everyone` : "Remove song for everyone", icon: "trash", danger: true, run: () => hideForEveryone(ids) }] : []),
   ].filter(Boolean);
@@ -1697,6 +1993,9 @@ function collMenu(key, x, y) {
   ];
   if (c.type === "playlist") {
     items.push("-",
+      { label: "Change cover", icon: "upload", run: () => choosePlaylistImage(c.playlist.id) },
+      ...(c.playlist.image ? [{ label: "Remove cover", icon: "close", run: () => { delete c.playlist.image; delete c.playlist.color; save(); refreshAll(); } }] : []),
+      { label: c.playlist.pinned ? "Remove from Favorites" : "Add to Favorites", icon: "pin", run: () => { c.playlist.pinned = !c.playlist.pinned; save(); refreshAll(); toast(c.playlist.pinned ? "Added to Favorites" : "Removed from Favorites"); } },
       { label: "Rename", icon: "edit", run: () => { go(c.href); setTimeout(() => { const h = $(".hero h1"); if (h) { h.focus(); document.getSelection().selectAllChildren(h); } }, 50); } },
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
@@ -1884,7 +2183,7 @@ function accountModal() {
         toast("Signed out");
         return;
       case "clear-history":
-        return ask("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; save(); refreshAll(); toast("History cleared"); });
+        return ask("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; S.history = []; save(); refreshAll(); toast("History cleared"); });
       case "clear-liked":
         return ask("Clear Liked Songs?", `This removes all <b>${S.liked.length}</b> songs from your Liked Songs.`, "Clear", () => { S.liked = []; save(); refreshAll(); toast("Liked Songs cleared"); });
       case "clear-playlists":
@@ -2262,46 +2561,128 @@ async function analyse(file) {
   }
 }
 
+const AUDIO_EXT = /\.(mp3|flac|wav|wave|m4a|mp4|aac|alac|ogg|oga|opus|webm)$/i;
+let importing = false;
+
+/** Add audio files to your library: reads their tags and cover, skips songs you already have. */
 async function importFiles(files) {
-  const list = [...files].filter((f) => f.type.startsWith("audio/") || /\.(mp3|flac|wav|m4a|aac|ogg|opus|webm)$/i.test(f.name));
-  if (!list.length) return toast("Those don't look like audio files");
-  toast(`Importing ${plural(list.length, "file")}…`);
-  const added = [];
-  for (const f of list) {
-    const tags = /\.mp3$/i.test(f.name) || f.type === "audio/mpeg" ? await readTags(f).catch(() => ({})) : {};
-    const a = await analyse(f);
-    const base = f.name.replace(/\.[^.]+$/, "");
-    const [maybeArtist, maybeTitle] = base.includes(" - ") ? base.split(" - ", 2) : [null, base];
-    const rec = {
-      id: "imp-" + uid(),
-      blob: f,
-      title: tags.title || maybeTitle,
-      artist: tags.artist || maybeArtist || "Unknown artist",
-      album: tags.album || "",
-      picture: tags.picture || null,
-      ...a,
-      added: new Date().toISOString(),
-      fileName: f.name,
-    };
-    await store.putImported(rec);
-    const t = await trackFromImported(rec);
-    tracks.push(t);
-    byId.set(t.id, t);
-    added.push(t.id);
+  const list = [...files].filter((f) => AUDIO_EXT.test(f.name) || (f.type.startsWith("audio/") && !/\.(m3u8?|pls|cue)$/i.test(f.name)));
+  if (!list.length) return toast("Those don't look like audio files (MP3, FLAC, WAV, M4A or OGG)");
+  if (importing) return toast("Still importing. Try again in a moment");
+  importing = true;
+  const key = (title, artist, dur) => `${String(title).toLowerCase().trim()}|${String(artist).toLowerCase().trim()}|${Math.round(dur || 0)}`;
+  const have = new Set(tracks.map((t) => key(t.title, t.artist, t.duration)));
+  const haveFiles = new Set(tracks.filter((t) => t.imported).map((t) => t.fileKey));
+  const added = [], dupes = [], failed = [];
+  try {
+    for (const [i, f] of list.entries()) {
+      progressToast(`Importing ${i + 1} of ${list.length}: ${f.name}`, i / list.length);
+      const fileKey = `${f.name}|${f.size}`;
+      if (haveFiles.has(fileKey)) { dupes.push(f.name); continue; }
+      const tags = await readTags(f).catch(() => ({}));
+      const a = await analyse(f);
+      if (!a.duration) { failed.push(f.name); continue; } // this browser can't decode it
+      const base = f.name.replace(/\.[^.]+$/, "").replace(/^\d{1,3}[\s.\-_]+/, "");
+      const [maybeArtist, maybeTitle] = base.includes(" - ") ? base.split(" - ", 2) : [null, base];
+      const title = tags.title || maybeTitle.trim();
+      const artist = tags.artist || tags.albumArtist || maybeArtist?.trim() || "Unknown artist";
+      const k = key(title, artist, a.duration);
+      if (have.has(k)) { dupes.push(f.name); continue; }
+      const rec = {
+        id: "imp-" + uid(), blob: f, title, artist, album: tags.album || "", picture: tags.picture || null,
+        year: tags.year || "", trackNo: tags.track || 0, genre: tags.genre || "",
+        ...a, added: new Date().toISOString(), fileName: f.name, fileKey,
+      };
+      await store.putImported(rec);
+      const t = await trackFromImported(rec);
+      tracks.push(t);
+      byId.set(t.id, t);
+      have.add(k);
+      haveFiles.add(fileKey);
+      added.push(t.id);
+    }
+  } finally {
+    importing = false;
   }
-  toast(`Added ${plural(added.length, "song")} to your library`);
+  const parts = [];
+  if (added.length) parts.push(`Added ${plural(added.length, "song")}`);
+  if (dupes.length) parts.push(`${plural(dupes.length, "duplicate")} skipped`);
+  if (failed.length) parts.push(`${plural(failed.length, "file")} this browser can't play`);
+  progressToast(parts.join(" · ") || "Nothing added", null);
+  if (!added.length) return;
   refreshAll();
   if (!Q.current) playContext("library", added[0]);
 }
 
-async function trackFromImported(rec) {
+/** A toast that stays up while something runs; frac null = finished (hides after a moment). */
+function progressToast(msg, frac) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.style.setProperty("--p", frac == null ? 1 : frac);
+  t.classList.toggle("progress", frac != null);
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  if (frac == null) toastTimer = setTimeout(() => t.classList.remove("show"), 3600);
+}
+
+/** Every file inside dropped folders (where the browser lets us walk them). */
+async function filesFromDrop(dt) {
+  const entries = [...(dt.items || [])].map((it) => it.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length || entries.every((e) => e.isFile)) return [...dt.files];
+  const out = [];
+  const walk = async (entry) => {
+    if (entry.isFile) { out.push(await new Promise((res, rej) => entry.file(res, rej)).catch(() => null)); return; }
+    const reader = entry.createReader();
+    for (;;) {
+      const batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+      if (!batch.length) break;
+      for (const e of batch) await walk(e);
+    }
+  };
+  for (const e of entries) await walk(e);
+  return out.filter(Boolean);
+}
+
+/** Fix the title, artist, album, year or genre of a song you imported. */
+async function editDetailsModal(id) {
+  const t = byId.get(id);
+  if (!t?.imported) return;
+  const rec = await store.getImported(id);
+  if (!rec) return toast("Couldn't find that file");
+  const m = modal(`<div class="modal-head"><h2>Edit details</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
+    <form class="acct-form">
+      <label>Title<input class="field" name="title" required maxlength="200" value="${esc(rec.title)}"></label>
+      <label>Artist<input class="field" name="artist" required maxlength="200" value="${esc(rec.artist)}"></label>
+      <label>Album<input class="field" name="album" maxlength="200" value="${esc(rec.album || "")}" placeholder="Leave empty for a single"></label>
+      <div class="form-pair"><label>Year<input class="field" name="year" inputmode="numeric" maxlength="4" value="${esc(rec.year || "")}"></label>
+      <label>Genre<input class="field" name="genre" maxlength="60" value="${esc(rec.genre || "")}"></label></div>
+      <p class="hint">From ${esc(rec.fileName || "an imported file")}. Changes stay on this device.</p>
+      <button class="btn accent wide" type="submit">Save</button>
+    </form>`);
+  const form = $("form", m.el);
+  $$("input", m.el).forEach((i) => i.addEventListener("keydown", (e) => e.stopPropagation()));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = form.elements;
+    Object.assign(rec, { title: f.title.value.trim(), artist: f.artist.value.trim(), album: f.album.value.trim(), year: f.year.value.trim(), genre: f.genre.value.trim() });
+    await store.putImported(rec);
+    Object.assign(t, await trackFromImported(rec, t));
+    m.close();
+    refreshAll();
+    toast("Details saved");
+  });
+}
+
+async function trackFromImported(rec, prev) {
   const feat = /\(feat\. ([^)]+)\)/.exec(rec.title);
   const t = {
     id: rec.id, title: rec.title, name: rec.title.replace(/\s*\(feat\. [^)]+\)/, ""), artist: rec.artist,
     featuring: feat ? feat[1] : null, album: rec.album || rec.title, single: !rec.album,
     duration: rec.duration || 0, src: URL.createObjectURL(rec.blob), lossless: null, lufs: rec.lufs, peaks: rec.peaks,
-    added: rec.added, comment: `Imported from ${rec.fileName}`, imported: true,
+    added: rec.added, comment: `Imported from ${rec.fileName}`, imported: true, fileKey: rec.fileKey || `${rec.fileName}|${rec.blob?.size}`,
+    year: rec.year || "", trackNo: rec.trackNo || 0, genre: rec.genre || "",
   };
+  if (prev) { URL.revokeObjectURL(t.src); t.src = prev.src; if (prev.pic && rec.picture) { t.pic = prev.pic; return t; } }
   if (/\.flac$/i.test(rec.fileName || "")) t.comment += " (FLAC)";
   if (rec.picture) {
     const url = URL.createObjectURL(rec.picture);
@@ -2420,13 +2801,27 @@ document.addEventListener("click", (e) => {
       case "create-menu":
         openMenu(r.left, r.bottom + 6, [
           { label: "Playlist", icon: "note", run: () => { const p = createPlaylist(); refreshAll(); go(`#/playlist/${p.id}`); setTimeout(() => { const h = $(".hero h1"); h?.focus(); document.getSelection().selectAllChildren(h); }, 60); } },
-          ...(isAdmin() ? [{ label: "Import music files", icon: "upload", run: () => $("#file-input").click() }] : []),
+          ...(isAdmin() ? [{ label: "Import music files", icon: "upload", run: () => $("#file-input").click() },
+            { label: "Import a folder", icon: "upload", run: () => $("#folder-input").click() }] : []),
         ]);
         return;
       case "new-playlist": { const p = createPlaylist(); refreshAll(); go(`#/playlist/${p.id}`); return; }
       case "pl-add": addToPlaylist(a.dataset.pid, [a.dataset.tid]); return;
       case "lib-filter": S.settings.libraryFilter = S.settings.libraryFilter === a.dataset.v ? "all" : a.dataset.v; save(); renderSidebar(); return;
       case "lib-search": ui.libSearchOpen = !ui.libSearchOpen; ui.focusLibSearch = ui.libSearchOpen; if (!ui.libSearchOpen) ui.libTerm = ""; renderSidebar(); return;
+      case "search-forget":
+        localStorage.setItem(SEARCHES_KEY, JSON.stringify(recentSearches().filter((x) => x !== a.dataset.q)));
+        renderView(false);
+        return;
+      case "search-clear-all": localStorage.removeItem(SEARCHES_KEY); renderView(false); return;
+      case "page-sort":
+        if (a.dataset.page === "albums") ui.albumSort = a.dataset.v; else ui.artistSort = a.dataset.v;
+        renderView(false);
+        return;
+      case "clear-history":
+        confirmModal("Clear listening history?", "Play counts and recently played will be cleared.", "Clear", () => { S.plays = {}; S.recents = []; S.history = []; save(); refreshAll(); toast("History cleared"); });
+        return;
+      case "pl-cover": choosePlaylistImage(a.dataset.pid); return;
       case "lib-sort":
         openMenu(r.left, r.bottom + 4, [
           { html: '<div style="padding:8px 12px;color:var(--sub);font-size:12px;font-weight:700">Sort by</div>' },
@@ -2568,7 +2963,7 @@ document.addEventListener("drop", (e) => {
     e.preventDefault();
     dropDepth = 0;
     $("#drop").classList.remove("show");
-    if (isAdmin()) importFiles(e.dataTransfer.files);
+    if (isAdmin()) filesFromDrop(e.dataTransfer).then(importFiles);
     else toast("Only the admin can add songs");
     return;
   }
@@ -2596,6 +2991,7 @@ document.addEventListener("drop", (e) => {
   }
 });
 $("#file-input").addEventListener("change", (e) => { if (isAdmin()) importFiles(e.target.files); e.target.value = ""; });
+$("#folder-input").addEventListener("change", (e) => { if (isAdmin()) importFiles(e.target.files); e.target.value = ""; });
 
 /* ------------------------------------------------------------------ phone chrome */
 const TABS = ["home", "new", "radio", "library", "search"];
@@ -2754,6 +3150,7 @@ engine.addEventListener("time", () => {
     ui.countedPlay = true;
     const first = !S.plays[Q.current];
     S.plays[Q.current] = (S.plays[Q.current] || 0) + 1;
+    S.history = [{ id: Q.current, at: new Date().toISOString() }, ...(S.history || [])].slice(0, 300);
     save();
     if (first) renderSidebar();
   }
@@ -3275,6 +3672,7 @@ function mobileArtist(name, c) {
     <div class="view-pad" style="padding-top:28px">
       ${shelf("Albums", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} · ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
+      ${shelf("Fans also like", similarArtists(name).map((a) => card(a, { round: true, sub: "Artist" })))}
     </div>`;
 }
 

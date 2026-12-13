@@ -10,6 +10,7 @@ export const defaults = () => ({
   recents: [],            // [{type, id, at}] contexts
   downloads: [],          // trackIds saved for offline
   favArtists: [],         // artist names
+  history: [],            // [{id, at}] songs played, newest first
   fxPresets: [],          // [{name, speed, pitch, reverb}]
   settings: {
     volume: 0.8,
@@ -95,5 +96,14 @@ export async function deleteImported(id) {
     const tx = d.transaction("tracks", "readwrite");
     tx.objectStore("tracks").delete(id);
     tx.oncomplete = res;
+  });
+}
+
+export async function getImported(id) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const req = d.transaction("tracks").objectStore("tracks").get(id);
+    req.onsuccess = () => res(req.result || null);
+    req.onerror = () => rej(req.error);
   });
 }

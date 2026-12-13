@@ -115,7 +115,7 @@ export async function deleteAccount(password) {
 // ------------------------------------------------------------------ library sync
 
 /** The parts of the app's state that belong to the account (not to this device). */
-export const SYNCED = ["liked", "playlists", "plays", "recents", "favArtists", "fxPresets", "libRemoved", "settings"];
+export const SYNCED = ["liked", "playlists", "plays", "recents", "history", "favArtists", "fxPresets", "libRemoved", "settings"];
 const DEVICE_SETTINGS = ["volume", "sidebarCollapsed", "rightPanel"];
 
 export function pick(S) {
@@ -145,6 +145,8 @@ export function merge(a, b) {
   const rec = byKey(a.recents, "key");
   for (const r of b.recents || []) if (!rec.has(r.key) || rec.get(r.key).at < r.at) rec.set(r.key, r);
   out.recents = [...rec.values()].sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 30);
+  out.history = [...(a.history || []), ...(b.history || [])].sort((x, y) => (x.at < y.at ? 1 : -1))
+    .filter((h, i, arr) => i === 0 || h.at !== arr[i - 1].at || h.id !== arr[i - 1].id).slice(0, 300);
   out.favArtists = [...new Set([...(a.favArtists || []), ...(b.favArtists || [])])];
   const fx = byKey(a.fxPresets, "name");
   for (const p of b.fxPresets || []) if (!fx.has(p.name)) fx.set(p.name, p);
