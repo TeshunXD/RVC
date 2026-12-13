@@ -58,7 +58,6 @@ import androidx.media3.common.Player
 import androidx.palette.graphics.Palette
 import app.nocturne.player.data.Prefs
 import app.nocturne.player.data.TrackEntity
-import coil3.ImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -77,7 +76,6 @@ fun rememberPosition(interval: Long = 250): State<Long> {
 }
 
 private val artColors = HashMap<String, Color>()
-private var loader: ImageLoader? = null
 
 /** A deep colour taken from the artwork, for page and player backgrounds. */
 @Composable
@@ -89,7 +87,7 @@ fun rememberArtColor(url: String?): Color {
         val bmp = runCatching {
             if (url.startsWith("data:")) decodeDataUrl(url)?.asAndroidBitmap()
             else {
-                val l = loader ?: ImageLoader(ctx.applicationContext).also { loader = it }
+                val l = coil3.SingletonImageLoader.get(ctx) // the app's one loader and its caches
                 (l.execute(ImageRequest.Builder(ctx).data(url).allowHardware(false).size(96).build()) as? SuccessResult)?.image?.toBitmap()
             }
         }.getOrNull()

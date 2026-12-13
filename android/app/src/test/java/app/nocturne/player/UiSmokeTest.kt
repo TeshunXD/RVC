@@ -27,10 +27,10 @@ class UiSmokeTest {
         val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
         // the catalog arrives from the network on first start
         rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 }
-        val album = g.library.state.value.albums.first().name
         rule.waitForIdle()
         rule.onNodeWithText("Good", substring = true).assertExists()
-        rule.onAllNodesWithText(album).onFirst().assertExists()
+        // some album from the library is on Home (which ones depends on the catalog of the day)
+        val album = g.library.state.value.albums.map { it.name }.first { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
 
         rule.onNodeWithContentDescription("Search").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Hurricane")
@@ -41,10 +41,10 @@ class UiSmokeTest {
         rule.onNodeWithText("Albums").performClick()
         rule.onAllNodesWithText(album).onFirst().performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithText("Shuffle").onFirst().assertExists()
+        rule.onAllNodesWithText("Play").onFirst().assertExists()  // the album page's Play button
 
         rule.onNodeWithText("New").performClick()
-        rule.onAllNodesWithText("Browse by Genre", substring = true).onFirst().assertExists()
+        rule.onAllNodesWithText("New Songs", substring = true).onFirst().assertExists()
         rule.onNodeWithText("Radio").performClick()
         rule.onAllNodesWithText("Station", substring = true).onFirst().assertExists()
 

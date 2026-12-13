@@ -15,6 +15,10 @@ class Prefs(private val ctx: Context) {
         val lossless = booleanPreferencesKey("lossless")
         val soundCheck = booleanPreferencesKey("sound_check")
         val cacheLimitMb = intPreferencesKey("cache_limit_mb")
+        val eqOn = booleanPreferencesKey("eq_on")
+        val eqPreset = intPreferencesKey("eq_preset")               // -1 = your own levels
+        val eqLevels = stringPreferencesKey("eq_levels")            // millibels per band, "300,0,-200,…"
+        val bassBoost = intPreferencesKey("bass_boost")             // 0..1000
         val deviceMusic = booleanPreferencesKey("device_music")
         val autoUpdate = booleanPreferencesKey("auto_update")
         val updateChannel = stringPreferencesKey("update_channel")

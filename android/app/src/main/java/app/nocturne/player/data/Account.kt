@@ -37,7 +37,12 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
     class ApiException(message: String, val code: Int) : Exception(message)
 
     private suspend fun api(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject = withContext(Dispatchers.IO) {
-        val token = prefs.get(Prefs.K.token, "")
+        val stored = prefs.get(Prefs.K.token, "")
+        val token = TokenVault.open(stored).orEmpty()
+        if (auth && stored.isNotBlank()) {
+            if (token.isBlank()) { sessionEnded(); throw ApiException("Please sign in again", 401) }   // unreadable, e.g. restored from a backup
+            if (!TokenVault.isSealed(stored)) TokenVault.seal(token).let { s -> if (s != stored) prefs.set(Prefs.K.token, s) } // from an older version: encrypt it now
+        }
         val headers = if (auth && token.isNotBlank()) mapOf("Authorization" to "Bearer $token") else emptyMap()
         val (code, text) = try { Http.send(method, base + path, body?.toString(), headers) } catch (e: Exception) { throw ApiException("Can't reach the server. Check your connection", 0) }
         val j = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
@@ -57,7 +62,7 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
         // put the signed-out library aside, start empty: the account's library arrives next
         if (prefs.get(Prefs.K.owner, "").isBlank()) guestFile.writeText(library.export().toString())
         prefs.edit {
-            it[Prefs.K.token] = r.getString("token"); it[Prefs.K.user] = u.toString(); it[Prefs.K.owner] = u.getString("username")
+            it[Prefs.K.token] = TokenVault.seal(r.getString("token")); it[Prefs.K.user] = u.toString(); it[Prefs.K.owner] = u.getString("username")
             it[Prefs.K.syncDirty] = false; it[Prefs.K.syncUpdated] = 0L
         }
         library.import(null)

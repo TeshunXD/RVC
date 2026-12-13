@@ -16,7 +16,7 @@ import java.io.File
 
 /**
  * Renders the main screens at real phone sizes and saves them as PNGs in build/screens/<size>/,
- * so the layout can be compared with the design references.
+ * so the layout can be compared with the design references. Run: ./gradlew testDebugUnitTest -Pscreenshots --tests '*Screenshot*' 
  */
 abstract class ScreenshotBase(private val size: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
@@ -37,6 +37,7 @@ abstract class ScreenshotBase(private val size: String) {
 
     @OptIn(ExperimentalTestApi::class)
     @Test fun screens() {
+        org.junit.Assume.assumeTrue("run with -Pscreenshots", System.getProperty("nocturne.screenshots") == "true")
         val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
         rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 }
         rule.waitForIdle()

@@ -141,6 +141,7 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
                 composable("top") { TopSongsScreen(null) }
                 composable("top/{artist}", listOf(navArgument("artist") { type = NavType.StringType })) { TopSongsScreen(it.arguments?.getString("artist")) }
                 composable("settings") { SettingsScreen() }
+                composable("equalizer") { EqualizerScreen() }
                 composable("album/{name}", listOf(navArgument("name") { type = NavType.StringType })) { AlbumScreen(it.arguments?.getString("name").orEmpty()) }
                 composable("artist/{name}", listOf(navArgument("name") { type = NavType.StringType })) { ArtistScreen(it.arguments?.getString("name").orEmpty()) }
                 composable("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) { PlaylistScreen(it.arguments?.getString("id").orEmpty()) }

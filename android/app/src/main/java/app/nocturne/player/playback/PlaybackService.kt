@@ -32,6 +32,8 @@ import org.json.JSONArray
 import kotlin.math.pow
 
 /** Builds what the player plays from a song in the library. */
+private val RETRY_DELAYS = longArrayOf(2_000, 5_000, 10_000)
+
 object Items {
     const val EXTRA_LUFS = "lufs"
     const val EXTRA_LOSSLESS = "lossless"
@@ -94,6 +96,9 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(listener)
+        // play on the session the equalizer is attached to
+        runCatching { player.setAudioSessionId(g.effects.sessionId) }
+        scope.launch { g.eqSettings.distinctUntilChanged().collect { runCatching { g.effects.apply(it) } } }
 
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -149,7 +154,7 @@ class PlaybackService : MediaSessionService() {
             applyGain(); countedFor = null; saveSession()
             g.cacheEvictor.protectedKey = item?.localConfiguration?.uri?.toString()
         }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { saveSession() }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0; saveSession() }
         override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession() }
         override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession() }
         override fun onRepeatModeChanged(mode: Int) { saveSession() }
@@ -169,11 +174,21 @@ class PlaybackService : MediaSessionService() {
                         g.db.tracks().setAvailable(t.id, false)
                         if (player.hasNextMediaItem()) { player.removeMediaItem(idx); player.prepare(); player.play() }
                     }
-                    else -> g.lastError.value = "Couldn't play ${t.title}. Check your connection"
+                    // the connection dropped: try again from the same spot a few times before giving up
+                    isNetwork(error) && retries < RETRY_DELAYS.size -> {
+                        delay(RETRY_DELAYS[retries++])
+                        if (player.currentMediaItem?.mediaId == item.mediaId && player.playbackState == Player.STATE_IDLE) { player.prepare(); player.play() }
+                    }
+                    else -> { retries = 0; g.lastError.value = "Couldn't play ${t.title}. Check your connection" }
                 }
             }
         }
     }
+
+    private var retries = 0
+    private fun isNetwork(e: PlaybackException) = e.errorCode in setOf(
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED, PlaybackException.ERROR_CODE_TIMEOUT)
 
     private fun applyGain() {
         val lufs = player.currentMediaItem?.mediaMetadata?.extras?.getDouble(Items.EXTRA_LUFS, Double.NaN)?.takeIf { !it.isNaN() }

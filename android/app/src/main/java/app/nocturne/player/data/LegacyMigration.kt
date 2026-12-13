@@ -104,7 +104,7 @@ class LegacyMigration(private val ctx: Context, private val prefs: Prefs, privat
         }
         // still signed in on the old app: stay signed in
         if (got.token != null && got.user != null) {
-            prefs.edit { it[Prefs.K.token] = got.token!!; it[Prefs.K.user] = got.user!!; it[Prefs.K.owner] = got.owner ?: JSONObject(got.user!!).optString("username") }
+            prefs.edit { it[Prefs.K.token] = TokenVault.seal(got.token!!); it[Prefs.K.user] = got.user!!; it[Prefs.K.owner] = got.owner ?: JSONObject(got.user!!).optString("username") }
             got.guest?.let { File(ctx.filesDir, "guest-library.json").writeText(it) }
         }
     }

@@ -10,6 +10,9 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.SimpleCache
 import app.nocturne.player.data.*
 import app.nocturne.player.playback.SongCacheEvictor
+import app.nocturne.player.playback.AudioEffects
+import app.nocturne.player.playback.EqSettings
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import app.nocturne.player.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import okio.Path.Companion.toOkioPath
 
 /** One place that owns the app's long-lived pieces. Created once per process. */
 @OptIn(UnstableApi::class)
@@ -50,6 +54,11 @@ class Graph(val app: Application) {
         val wanted = tracks.flatMap { t -> listOfNotNull(if (lossless && t.losslessUri != null) t.losslessUri else t.uri) }.filter { it.startsWith("http") }.toSet()
         if (wanted.isEmpty()) 0L else SongCacheEvictor.removeStale(mediaCache, wanted, cacheEvictor.protectedKey)
     }
+    /** The phone's equalizer and bass boost, on the player's audio session. */
+    val effects by lazy { AudioEffects(app) }
+    val eqSettings = prefs.data.map { p ->
+        EqSettings(p[Prefs.K.eqOn] ?: false, p[Prefs.K.eqPreset] ?: -1, EqSettings.decodeLevels(p[Prefs.K.eqLevels]), p[Prefs.K.bassBoost] ?: 0)
+    }
     /** Short messages for the screen ("Couldn't play …"). */
     val lastError = MutableStateFlow<String?>(null)
     val ready = MutableStateFlow(false)
@@ -69,7 +78,14 @@ class Graph(val app: Application) {
     }
 }
 
-open class NocturneApp : Application() {
+open class NocturneApp : Application(), coil3.SingletonImageLoader.Factory {
+    /** One image loader for the whole app. Artwork has its own disk cache (64 MB), apart from the song cache,
+     *  and the memory cache is capped so big covers don't crowd out playback. */
+    override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader = coil3.ImageLoader.Builder(context)
+        .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
+        .diskCache { coil3.disk.DiskCache.Builder().directory(java.io.File(cacheDir, "art").toOkioPath()).maxSizeBytes(64L * 1024 * 1024).build() }
+        .build()
+
     lateinit var graph: Graph; private set
 
     override fun onCreate() {

@@ -147,5 +147,8 @@ tasks.withType(Test).configureEach {
     // each test class in its own JVM: Robolectric's native graphics can abort when UI tests share one
     forkEvery = 1
     maxHeapSize = "2g"
+    testLogging { events "failed" }
+    // screenshot tests render the whole app and are slow; run them with -Pscreenshots
+    systemProperty "nocturne.screenshots", project.hasProperty("screenshots") ? "true" : "false"
 }
 

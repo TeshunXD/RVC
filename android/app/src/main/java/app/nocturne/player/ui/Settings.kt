@@ -107,6 +107,7 @@ fun SettingsScreen() {
         item { Group("Playback") }
         item { Toggle("Lossless audio", "Play FLAC when a song has it. Uses more data.", lossless) { v -> app.scope.launch { g.prefs.set(Prefs.K.lossless, v) } } }
         item { Toggle("Sound Check", "Play every song at the same loudness.", soundCheck) { v -> app.scope.launch { g.prefs.set(Prefs.K.soundCheck, v) } } }
+        if (g.effects.info != null) item { SettingLink("Equalizer") { app.go("equalizer") } }
         item {
             Setting("Song cache", "${mb(cacheBytes)} of songs you've played are kept for offline listening. Oldest are removed first; music on your phone is never touched.") {
                 TextButton(onClick = { confirm = "cache" }) { Text("Clear") }
@@ -314,10 +315,10 @@ private fun ChangePasswordDialog(onDone: () -> Unit) {
 
 // ---------------------------------------------------------------- building blocks
 @Composable
-private fun Group(title: String) = Text(title.uppercase(), style = T.footnote, color = N.sub, modifier = Modifier.padding(start = 20.dp, top = 28.dp, bottom = 6.dp))
+internal fun Group(title: String) = Text(title.uppercase(), style = T.footnote, color = N.sub, modifier = Modifier.padding(start = 20.dp, top = 28.dp, bottom = 6.dp))
 
 @Composable
-private fun Setting(title: String, body: String?, trailing: @Composable () -> Unit) {
+internal fun Setting(title: String, body: String?, trailing: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, style = T.row, color = Color.White); if (body != null) Text(body, style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 2.dp)) }
         Spacer(Modifier.width(12.dp)); trailing()
@@ -325,10 +326,10 @@ private fun Setting(title: String, body: String?, trailing: @Composable () -> Un
 }
 
 @Composable
-private fun Toggle(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) = Setting(title, body) { Switch(checked, onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF34C759), checkedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White, uncheckedTrackColor = N.elev3, uncheckedBorderColor = Color.Transparent)) }
+internal fun Toggle(title: String, body: String?, checked: Boolean, onChange: (Boolean) -> Unit) = Setting(title, body) { Switch(checked, onChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Color(0xFF34C759), checkedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White, uncheckedTrackColor = N.elev3, uncheckedBorderColor = Color.Transparent)) }
 
 @Composable
-private fun SettingLink(title: String, onClick: () -> Unit) = Text(title, style = T.row, color = LocalAccent.current, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 13.dp))
+internal fun SettingLink(title: String, onClick: () -> Unit) = Text(title, style = T.row, color = LocalAccent.current, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 13.dp))
 
 private fun dirSize(f: File): Long = f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 fun mb(b: Long) = if (b <= 0) "0 MB" else "%.1f MB".format(b / 1048576.0)
