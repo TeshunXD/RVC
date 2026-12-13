@@ -47,6 +47,15 @@ class Graph(val app: Application) {
         }
     }
 
+    /** Changes made offline wait as "unsynced"; send them as soon as the phone is online again. */
+    private fun syncWhenOnline() = runCatching {
+        app.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch { if (account.user.value != null && prefs.get(Prefs.K.syncDirty, false)) runCatching { account.sync() } }
+            }
+        })
+    }
+
     /** Drop cached copies that can never play again (older mixes, removed songs, the unused format). */
     suspend fun cleanCache(): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
         val lossless = prefs.get(Prefs.K.lossless, true)
@@ -59,6 +68,8 @@ class Graph(val app: Application) {
     val eqSettings = prefs.data.map { p ->
         EqSettings(p[Prefs.K.eqOn] ?: false, p[Prefs.K.eqPreset] ?: -1, EqSettings.decodeLevels(p[Prefs.K.eqLevels]), p[Prefs.K.bassBoost] ?: 0)
     }
+    /** What is playing right now, read from the stream ("FLAC · 24-bit · 48 kHz"). */
+    val audioQuality = MutableStateFlow<String?>(null)
     /** Short messages for the screen ("Couldn't play …"). */
     val lastError = MutableStateFlow<String?>(null)
     val ready = MutableStateFlow(false)
@@ -66,6 +77,7 @@ class Graph(val app: Application) {
     /** Startup: last catalog first (instant + offline), then the old app's data, then the network. */
     fun start() = scope.launch {
         watchCacheLimit()
+        syncWhenOnline()
         catalog.loadCached()
         ready.value = true
         runCatching { LegacyMigration(app, prefs, library, db).runIfNeeded() }
@@ -73,6 +85,8 @@ class Graph(val app: Application) {
         runCatching { cleanCache() }
         account.refreshOverrides()
         runCatching { account.sync() }
+        // covers from phone music used to live in the cache; they're re-made in app storage by the scans below
+        runCatching { File(app.cacheDir, "art").takeIf { it.exists() }?.deleteRecursively() }
         if (prefs.get(Prefs.K.deviceMusic, false) && local.hasAudioPermission()) runCatching { local.scanDevice() }
         runCatching { local.rescanFolders() }
     }
@@ -83,7 +97,7 @@ open class NocturneApp : Application(), coil3.SingletonImageLoader.Factory {
      *  and the memory cache is capped so big covers don't crowd out playback. */
     override fun newImageLoader(context: coil3.PlatformContext): coil3.ImageLoader = coil3.ImageLoader.Builder(context)
         .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
-        .diskCache { coil3.disk.DiskCache.Builder().directory(java.io.File(cacheDir, "art").toOkioPath()).maxSizeBytes(64L * 1024 * 1024).build() }
+        .diskCache { coil3.disk.DiskCache.Builder().directory(java.io.File(cacheDir, "artwork-cache").toOkioPath() /* not "art": that holds covers taken from music on the phone */).maxSizeBytes(64L * 1024 * 1024).build() }
         .build()
 
     lateinit var graph: Graph; private set

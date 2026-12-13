@@ -74,24 +74,39 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
 
     private fun build(tracks: List<TrackEntity>, artistImgs: List<ArtistEntity>, pls: List<PlaylistEntity>, items: List<PlaylistItem>,
                       likes: List<LikeEntity>, plays: List<PlayCountEntity>, history: List<HistoryEntity>, favs: List<FavArtistEntity>, ov: Overrides): LibraryState {
+        val g = groupsFor(tracks)
+        val byId = g.byId; val albums = g.albums; val artistMap = g.artistMap; val main = g.main
+        val imgs = artistImgs.associate { it.name to it.imageUrl }
+        val playMap = plays.associate { it.trackId to it.count }
+        val artists = artistMap.map { (n, ts) -> Artist(n, imgs[n] ?: ts.firstNotNullOfOrNull { it.artUri.takeIf { _ -> it.artist == n } }, ts.sortedByDescending { playMap[it.id] ?: 0 }, main[n] ?: 0) }
+            .sortedWith(compareByDescending<Artist> { it.mainCount }.thenBy { it.name })
+        val itemsBy = items.groupBy { it.playlistId }
+        return LibraryState(tracks, byId, albums, artists,
+            pls.map { Playlist(it, itemsBy[it.id].orEmpty().sortedBy { i -> i.position }.map { i -> i.trackId }) },
+            likes, playMap, history, favs.map { it.name }, ov, loaded = true)
+    }
+
+    /** Albums and artists only change when songs do. Plays, likes and history change all the time, so the
+     *  grouping is kept for the same song list and only the play-ordered parts are redone. */
+    private class Groups(val tracks: List<TrackEntity>, val byId: Map<String, TrackEntity>, val albums: List<Album>,
+                         val artistMap: Map<String, List<TrackEntity>>, val main: Map<String, Int>)
+    @Volatile private var groups: Groups? = null
+    internal var groupBuilds = 0; private set
+
+    private fun groupsFor(tracks: List<TrackEntity>): Groups {
+        groups?.takeIf { it.tracks === tracks || it.tracks == tracks }?.let { return it }
+        groupBuilds++
         val byId = tracks.associateBy { it.id }
         val albums = tracks.groupBy { it.album }.map { (name, ts) ->
             val sorted = ts.sortedWith(compareBy({ it.trackNo ?: 999 }, { it.title }))
             val f = sorted.first()
             Album(name, f.artist, f.single || ts.size == 1 && f.source == "catalog" && f.single, sorted, sorted.firstNotNullOfOrNull { it.artUri }, ts.maxOf { it.added }, f.source)
         }
-        val imgs = artistImgs.associate { it.name to it.imageUrl }
         val tmp = LibraryState(tracks = tracks)
         val artistMap = LinkedHashMap<String, MutableList<TrackEntity>>()
         val main = HashMap<String, Int>()
         for (t in tracks) tmp.artistsOf(t).forEachIndexed { i, a -> artistMap.getOrPut(a) { ArrayList() } += t; if (i == 0) main[a] = (main[a] ?: 0) + 1 }
-        val playMap = plays.associate { it.trackId to it.count }
-        val artists = artistMap.map { (n, ts) -> Artist(n, imgs[n] ?: ts.firstNotNullOfOrNull { it.artUri.takeIf { _ -> it.artist == n } }, ts.sortedByDescending { playMap[it.id] ?: 0 }, main[n] ?: 0) }
-            .sortedWith(compareByDescending<Artist> { it.mainCount }.thenBy { it.name })
-        val itemsBy = items.groupBy { it.playlistId }
-        return LibraryState(tracks, byId, albums.sortedBy { it.name.lowercase() }, artists,
-            pls.map { Playlist(it, itemsBy[it.id].orEmpty().sortedBy { i -> i.position }.map { i -> i.trackId }) },
-            likes, playMap, history, favs.map { it.name }, ov, loaded = true)
+        return Groups(tracks, byId, albums.sortedBy { it.name.lowercase() }, artistMap, main).also { groups = it }
     }
 
     private fun changed() { changes.tryEmit(Unit) }

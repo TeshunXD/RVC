@@ -29,7 +29,8 @@ fun featOf(title: String) = FEAT.find(title)?.groupValues?.get(1)
  * only small cover thumbnails are cached (in the cache folder, which Android may clear).
  */
 class LocalMusic(private val ctx: Context, private val db: NocturneDb) {
-    private val artDir get() = File(ctx.cacheDir, "art").apply { mkdirs() }
+    // covers taken from the files: in app storage, which Android doesn't clear behind our back
+    private val artDir get() = File(ctx.filesDir, "art").apply { mkdirs() }
 
     // ---------------------------------------------------------------- MediaStore
     suspend fun scanDevice(): Int = withContext(Dispatchers.IO) {
@@ -52,7 +53,7 @@ class LocalMusic(private val ctx: Context, private val db: NocturneDb) {
                 out += TrackEntity(
                     id = "dev-$id", title = title, name = nameWithoutFeat(title), artist = artist, featuring = featOf(title),
                     album = album, single = false, durationMs = c.getLong(5), uri = uri.toString(), losslessUri = null,
-                    lufs = null, artUri = art, source = "device", trackNo = (c.getInt(6) % 1000).takeIf { it > 0 },
+                    lufs = null, artUri = art, source = "device", trackNo = c.getInt(6).takeIf { it % 1000 > 0 }, // disc*1000 + track
                     year = c.getInt(7).takeIf { it > 0 }?.toString(), genre = null, added = c.getLong(8) * 1000,
                     lyrics = null, folder = null,
                 )
@@ -115,7 +116,7 @@ class LocalMusic(private val ctx: Context, private val db: NocturneDb) {
             onProgress(i)
             val id = "fld-" + sha(f.uri.toString())
             val existing = if (id in known) db.tracks().get(id) else null
-            if (existing != null && existing.added >= f.lastModified()) { out += existing.copy(available = true); return@forEachIndexed }
+            if (existing != null && existing.added >= f.lastModified() && artStillThere(existing.artUri)) { out += existing.copy(available = true); return@forEachIndexed }
             readFile(f.uri, f.name ?: "Unknown", folder, id, f.lastModified(), albumArt)?.let { out += it }
         }
         db.tracks().upsert(out)
@@ -149,7 +150,10 @@ class LocalMusic(private val ctx: Context, private val db: NocturneDb) {
                 id = id, title = title, name = nameWithoutFeat(title), artist = artist, featuring = featOf(title),
                 album = album ?: title, single = album == null, durationMs = duration, uri = uri.toString(), losslessUri = null,
                 lufs = null, artUri = art, source = source,
-                trackNo = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore("/")?.trim()?.toIntOrNull(),
+                trackNo = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)?.substringBefore("/")?.trim()?.toIntOrNull()?.let { n ->
+                    val disc = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)?.substringBefore("/")?.trim()?.toIntOrNull() ?: 1
+                    if (disc > 1) disc * 1000 + n else n   // same scheme as Android's own media library
+                },
                 year = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR),
                 genre = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)?.takeIf { it.isNotBlank() },
                 added = if (modified > 0) modified else System.currentTimeMillis(), lyrics = null, folder = folder,
@@ -160,6 +164,10 @@ class LocalMusic(private val ctx: Context, private val db: NocturneDb) {
             runCatching { r.release() }
         }
     }
+
+    /** A cover we saved earlier that has since gone missing means the file needs reading again. */
+    private fun artStillThere(art: String?): Boolean =
+        art == null || !art.startsWith("file:") || runCatching { File(java.net.URI(art)).exists() }.getOrDefault(true)
 
     private fun thumbnail(uri: Uri, key: String): String? {
         val f = File(artDir, "$key.jpg")

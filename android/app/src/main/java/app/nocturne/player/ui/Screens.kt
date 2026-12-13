@@ -668,7 +668,7 @@ fun AlbumScreen(name: String) {
     ) {
         itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, t ->
             val feat = t.featuring?.takeUnless { t.title.contains("feat", ignoreCase = true) }?.let { "feat. $it" }
-            SongRow(t, { app.player.play(ids, i) }, number = t.trackNo ?: (i + 1), showArt = false, subtitle = feat)
+            SongRow(t, { app.player.play(ids, i) }, number = t.trackNo?.let { it % 1000 } ?: (i + 1), showArt = false, subtitle = feat)
         }
         item {
             Footer(listOf(dateOf(a.added), "${plural(a.tracks.size, "song")}, ${totalLength(a.tracks)}"))

@@ -1,5 +1,9 @@
 package app.nocturne.player.ui
 
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectDragGestures
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -48,6 +52,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -165,9 +170,19 @@ fun NowPlaying() {
             .clip(RoundedCornerShape(if (drag.value > 1f) 28.dp else 0.dp))
             .background(Brush.verticalGradient(listOf(color, lerpDark(color, .55f), lerpDark(color, .3f))))
             .pointerInput(page) {
-                if (page == "art") detectVerticalDragGestures(
-                    onDragEnd = { scope.launch { if (drag.value > with(density) { 140.dp.toPx() }) { app.nowPlayingOpen = false; drag.snapTo(0f) } else drag.animateTo(0f, spring()) } },
-                ) { _, d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } }
+                if (page == "art") {
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    detectVerticalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onDragEnd = {
+                            // a quick flick down closes it even when short; a slow drag needs 140 dp
+                            val v = tracker.calculateVelocity().y
+                            val far = drag.value > with(density) { 140.dp.toPx() }
+                            val flung = v > with(density) { 1200.dp.toPx() } && drag.value > with(density) { 24.dp.toPx() }
+                            scope.launch { if (far || flung) { app.nowPlayingOpen = false; drag.snapTo(0f) } else drag.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 400f), initialVelocity = v) }
+                        },
+                    ) { change, d -> tracker.addPosition(change.uptimeMillis, change.position + androidx.compose.ui.geometry.Offset(0f, drag.value)); scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } }
+                }
             },
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 28.dp)) {
@@ -275,7 +290,13 @@ private fun Scrubber(dur: Long, pos: Long, lossless: Boolean, seek: (Long) -> Un
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(fmt(((dragging ?: f) * dur).toLong()), style = T.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(.5f), modifier = Modifier.width(60.dp))
-            Box(Modifier.weight(1f), Alignment.Center) { if (lossless) LosslessMark(Color.White.copy(.6f)) }
+            Box(Modifier.weight(1f), Alignment.Center) {
+                val q by LocalApp.current.graph.audioQuality.collectAsState()
+                when {
+                    q != null -> Text(if (lossless) "LOSSLESS · ${q!!.substringAfter(" · ", "")}".trimEnd(' ', '·') else q!!, style = T.caption, color = Color.White.copy(.6f), maxLines = 1)
+                    lossless -> LosslessMark(Color.White.copy(.6f))
+                }
+            }
             Text("-" + fmt(dur - ((dragging ?: f) * dur).toLong()), style = T.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(.5f), modifier = Modifier.width(60.dp), textAlign = TextAlign.End)
         }
     }
@@ -350,8 +371,13 @@ private fun LyricsView(lyrics: Lrc, pos: Long, seek: (Long) -> Unit) {
             val active = !lyrics.synced || i == cur
             val alpha by animateFloatAsState(if (active) 1f else 0.32f, tween(300), label = "a")
             val scale by animateFloatAsState(if (active || !lyrics.synced) 1f else 0.96f, tween(300), label = "s")
+            // word-timed lines fill in word by word while they're sung
+            val shown: androidx.compose.ui.text.AnnotatedString =
+                if (i == cur && line.words.isNotEmpty()) androidx.compose.ui.text.buildAnnotatedString {
+                    line.words.forEach { (at, w) -> withStyle(androidx.compose.ui.text.SpanStyle(color = Color.White.copy(if (at <= pos + 150) 1f else 0.45f))) { append(w) } }
+                } else androidx.compose.ui.text.AnnotatedString(line.text.ifBlank { "• • •" })
             Text(
-                line.text.ifBlank { "• • •" }, style = T.title1.copy(fontSize = 28.sp, lineHeight = 34.sp, fontFamily = Inter, fontWeight = FontWeight.Bold),
+                shown, style = T.title1.copy(fontSize = 28.sp, lineHeight = 34.sp, fontFamily = Inter, fontWeight = FontWeight.Bold),
                 color = Color.White.copy(alpha = alpha),
                 modifier = Modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
                     .then(if (lyrics.synced) Modifier.clickable(quiet, null) { seek(line.at) } else Modifier).padding(vertical = 10.dp),
@@ -365,35 +391,70 @@ private fun QueueView() {
     val app = LocalApp.current
     val ui by app.player.ui.collectAsState()
     val l = lib()
-    val accent = LocalAccent.current
-    val upNext = ui.queue.withIndex().drop(ui.index + 1)
+    val autoplay by app.graph.prefs.flow(Prefs.K.autoplay, true).collectAsState(true)
+    // what actually plays next, in order (follows shuffle)
+    val upNext = ui.upNext.mapNotNull { i -> ui.queue.getOrNull(i)?.let { IndexedValue(i, it) } }
+    val canDrag = !ui.shuffle
+    val rowPx = with(LocalDensity.current) { 58.dp.toPx() }
+    var dragFrom by remember { mutableIntStateOf(-1) }   // position in upNext being dragged
+    var dragDy by remember { mutableFloatStateOf(0f) }
+    val dragTo = if (dragFrom < 0) -1 else (dragFrom + (dragDy / rowPx).roundToInt()).coerceIn(0, (upNext.size - 1).coerceAtLeast(0))
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QueueToggle(Icons.Rounded.Shuffle, "Shuffle", ui.shuffle, Modifier.weight(1f)) { app.player.setShuffle(!ui.shuffle) }
             QueueToggle(if (ui.repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, if (ui.repeat == Player.REPEAT_MODE_ONE) "Repeat One" else "Repeat",
                 ui.repeat != Player.REPEAT_MODE_OFF, Modifier.weight(1f)) { app.player.cycleRepeat() }
+            QueueToggle(Icons.Rounded.AllInclusive, "Autoplay", autoplay, Modifier.weight(1f)) {
+                app.scope.launch { app.graph.prefs.set(Prefs.K.autoplay, !autoplay) }
+            }
         }
         Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text("Playing Next", style = T.headline, color = Color.White, modifier = Modifier.weight(1f))
             if (upNext.isNotEmpty()) Text("${upNext.size}", style = T.footnote, color = Color.White.copy(.5f))
         }
-        if (upNext.isEmpty()) Text("Nothing is queued after this song.", style = T.subhead, color = Color.White.copy(.55f))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-            itemsIndexed(upNext, key = { _, iv -> "${iv.index}-${iv.value}" }) { _, iv ->
+        if (upNext.isEmpty()) Text(if (autoplay) "Nothing is queued. Autoplay will continue with similar songs." else "Nothing is queued after this song.", style = T.subhead, color = Color.White.copy(.55f))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp), userScrollEnabled = dragFrom < 0) {
+            itemsIndexed(upNext, key = { _, iv -> "${iv.index}-${iv.value}" }) { pos, iv ->
                 val t = l.byId[iv.value] ?: return@itemsIndexed
-                Row(Modifier.fillMaxWidth().clickable { app.player.jumpTo(iv.index) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // rows between the dragged one and where it's going slide over to make room
+                val shift = when {
+                    dragFrom < 0 || pos == dragFrom -> 0f
+                    dragFrom < dragTo && pos in (dragFrom + 1)..dragTo -> -rowPx
+                    dragFrom > dragTo && pos in dragTo until dragFrom -> rowPx
+                    else -> 0f
+                }
+                val slide by animateFloatAsState(shift, tween(160), label = "q")
+                Row(
+                    Modifier.fillMaxWidth().height(58.dp)
+                        .zIndex(if (pos == dragFrom) 1f else 0f)
+                        .graphicsLayer { translationY = if (pos == dragFrom) dragDy else slide; if (pos == dragFrom) { scaleX = 1.02f; scaleY = 1.02f } }
+                        .clickable { app.player.jumpTo(iv.index) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Art(t.artUri, 46.dp, shape = RoundedCornerShape(5.dp)); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, style = T.row, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(t.artist, style = T.footnote, color = Color.White.copy(.55f), maxLines = 1)
                     }
-                    IconButton(onClick = { if (iv.index > ui.index + 1) app.player.move(iv.index, iv.index - 1) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = Color.White.copy(.6f)) }
                     IconButton(onClick = { app.player.removeAt(iv.index) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.RemoveCircleOutline, "Remove", tint = Color.White.copy(.6f)) }
+                    if (canDrag) Box(
+                        Modifier.size(40.dp).pointerInput(iv.index, upNext.size) {
+                            detectDragGestures(
+                                onDragStart = { dragFrom = pos; dragDy = 0f },
+                                onDragEnd = {
+                                    val to = dragTo
+                                    if (dragFrom >= 0 && to >= 0 && to != dragFrom) app.player.move(upNext[dragFrom].index, upNext[to].index)
+                                    dragFrom = -1; dragDy = 0f
+                                },
+                                onDragCancel = { dragFrom = -1; dragDy = 0f },
+                            ) { change, d -> change.consume(); dragDy += d.y }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = Color.White.copy(.6f)) }
                 }
             }
         }
     }
-    accent.hashCode()
 }
 
 @Composable
@@ -408,22 +469,33 @@ private fun QueueToggle(icon: ImageVector, label: String, on: Boolean, modifier:
     }
 }
 
-/** LRC ("[mm:ss.xx] line") or plain lyrics. */
+/** LRC ("[mm:ss.xx] line"), word-timed LRC ("[mm:ss.xx] <mm:ss.xx>word <mm:ss.xx>word"), or plain lyrics.
+ *  Honours the [offset:±ms] tag. */
 data class Lrc(val lines: List<Line>, val synced: Boolean) {
-    data class Line(val at: Long, val text: String)
+    /** [words] holds (start, text) for each word when the file times words; empty otherwise. */
+    data class Line(val at: Long, val text: String, val words: List<Pair<Long, String>> = emptyList())
     companion object {
         private val TAG = Regex("""\[(\d+):(\d+(?:[.:]\d+)?)]""")
+        private val WORD = Regex("""<(\d+):(\d+(?:[.:]\d+)?)>""")
+        private val OFFSET = Regex("""\[offset:\s*([+-]?\d+)\s*]""", RegexOption.IGNORE_CASE)
+        private fun ms(min: String, sec: String) = (min.toLong() * 60_000 + (sec.replace(':', '.').toDouble() * 1000)).toLong()
+
         fun parse(text: String?): Lrc {
             if (text.isNullOrBlank()) return Lrc(emptyList(), false)
+            // a positive offset means the lyrics should come sooner
+            val offset = OFFSET.find(text)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             val out = ArrayList<Line>()
             for (raw in text.lines()) {
                 val tags = TAG.findAll(raw).toList()
                 if (tags.isEmpty()) continue
                 val body = raw.substring(tags.last().range.last + 1).trim()
-                for (m in tags) {
-                    val ms = (m.groupValues[1].toLong() * 60_000 + (m.groupValues[2].replace(':', '.').toDouble() * 1000)).toLong()
-                    out += Line(ms, body)
-                }
+                val marks = WORD.findAll(body).toList()
+                val words = marks.mapIndexed { i, m ->
+                    val end = if (i + 1 < marks.size) marks[i + 1].range.first else body.length
+                    (ms(m.groupValues[1], m.groupValues[2]) - offset).coerceAtLeast(0) to body.substring(m.range.last + 1, end)
+                }.filter { it.second.isNotBlank() }
+                val plain = WORD.replace(body, "").replace(Regex("""\s+"""), " ").trim()
+                for (m in tags) out += Line((ms(m.groupValues[1], m.groupValues[2]) - offset).coerceAtLeast(0), plain, words)
             }
             return if (out.isNotEmpty()) Lrc(out.sortedBy { it.at }, true)
             else Lrc(text.lines().filter { !it.trim().matches(Regex("""\[[a-z]+:.*]""")) }.map { Line(0, it.trim()) }.dropWhile { it.text.isEmpty() }, false)

@@ -57,10 +57,10 @@ abstract class ScreenshotBase(private val size: String) {
         // a song in the mini player, then the full player
         val player = rule.activity.let { a -> MainActivity::class.java.getDeclaredField("player").apply { isAccessible = true }.get(a) as PlayerConnection }
         val t = album.tracks.first()
-        player.showForTest(PlayerUi(currentId = t.id, isPlaying = true, queue = album.tracks.map { it.id }, durationMs = t.durationMs))
+        player.showForTest(PlayerUi(currentId = t.id, isPlaying = true, queue = album.tracks.map { it.id }, durationMs = t.durationMs, upNext = (1 until album.tracks.size).toList()))
         rule.onNodeWithText("Library").performClick(); shot("09-library-mini")
         rule.onAllNodesWithText(t.title).onFirst().performClick(); shot("10-now-playing")
-        player.showForTest(PlayerUi(currentId = t.id, isPlaying = false, queue = album.tracks.map { it.id }, durationMs = t.durationMs)); shot("11-now-playing-paused")
+        player.showForTest(PlayerUi(currentId = t.id, isPlaying = false, queue = album.tracks.map { it.id }, durationMs = t.durationMs, upNext = (1 until album.tracks.size).toList())); shot("11-now-playing-paused")
         rule.onNodeWithContentDescription("Playing Next").performClick(); shot("12-queue")
         rule.onNodeWithContentDescription("Lyrics").performClick(); shot("13-lyrics")
     }

@@ -77,4 +77,19 @@ class LibraryDbTest {
         assertEquals("Mine", st.playlists.single().p.name)
         assertEquals(listOf("A"), st.albums.map { it.name })
     }
+
+    /** Counting plays must not regroup the whole library (it did on every song). */
+    @Test fun playsDontRegroupTheLibrary() = runTest {
+        db.tracks().upsert(listOf(track("t1"), track("t2", "B")))
+        withTimeout(5000) { while (lib.state.value.tracks.size < 2) delay(10) }
+        val builds = lib.groupBuilds
+        val albums = lib.state.value.albums
+        repeat(3) { lib.countPlay("t1") }
+        withTimeout(5000) { while (lib.state.value.plays("t1") < 3) delay(10) }
+        assertEquals(builds, lib.groupBuilds)
+        assertSame(albums, lib.state.value.albums)
+        db.tracks().upsert(listOf(track("t3", "C")))                  // a new song: now it regroups
+        withTimeout(5000) { while (lib.state.value.albums.size < 3) delay(10) }
+        assertEquals(builds + 1, lib.groupBuilds)
+    }
 }

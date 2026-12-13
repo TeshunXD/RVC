@@ -33,6 +33,7 @@ import kotlin.math.pow
 
 /** Builds what the player plays from a song in the library. */
 private val RETRY_DELAYS = longArrayOf(2_000, 5_000, 10_000)
+private const val PREFETCH_BYTES = 1L * 1024 * 1024
 
 object Items {
     const val EXTRA_LUFS = "lufs"
@@ -51,6 +52,21 @@ object Items {
                     .setAlbumTitle(t.album).setArtworkUri(t.artUri?.let(Uri::parse)).setTrackNumber(t.trackNo)
                     .setGenre(t.genre).setIsPlayable(true).setIsBrowsable(false).setExtras(extras).build()
             ).build()
+    }
+
+    /** "FLAC · 24-bit · 48 kHz", "MP3 · 320 kbps · 44.1 kHz": what is really playing, from the stream itself. */
+    fun qualityLabel(mime: String?, sampleRate: Int, pcmEncoding: Int, bitrate: Int): String? {
+        val codec = when (mime) {
+            MimeTypes.AUDIO_FLAC -> "FLAC"; MimeTypes.AUDIO_MPEG -> "MP3"; MimeTypes.AUDIO_AAC -> "AAC"; MimeTypes.AUDIO_ALAC -> "ALAC"
+            MimeTypes.AUDIO_OPUS -> "Opus"; MimeTypes.AUDIO_VORBIS -> "Vorbis"; MimeTypes.AUDIO_RAW, MimeTypes.AUDIO_WAV -> "WAV"
+            else -> return null
+        }
+        val bits = when (pcmEncoding) {
+            C.ENCODING_PCM_16BIT -> 16; C.ENCODING_PCM_24BIT -> 24; C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32; C.ENCODING_PCM_8BIT -> 8; else -> 0
+        }
+        val lossless = codec in setOf("FLAC", "ALAC", "WAV")
+        val rate = if (sampleRate > 0) (if (sampleRate % 1000 == 0) "${sampleRate / 1000} kHz" else "%.1f kHz".format(sampleRate / 1000.0)) else null
+        return listOfNotNull(codec, if (lossless && bits > 0) "$bits-bit" else null, if (!lossless && bitrate > 0) "${(bitrate + 500) / 1000} kbps" else null, rate).joinToString(" · ")
     }
 
     /** Sound Check: bring every song to the same loudness (-14 LUFS), never louder than full volume. */
@@ -81,11 +97,41 @@ class PlaybackService : MediaSessionService() {
     private var lossless = true
     private var soundCheck = true
     private var countedFor: String? = null
+    private lateinit var remote: CacheDataSource.Factory
+    private var prefetchJob: Job? = null
+
+    /** The last song in the queue started: with Autoplay on, add songs that go with it. */
+    private fun autoplayIfLast() = scope.launch {
+        val cur = player.currentMediaItem ?: return@launch
+        if (player.hasNextMediaItem() || player.repeatMode != Player.REPEAT_MODE_OFF) return@launch
+        if (!g.prefs.get(Prefs.K.autoplay, true)) return@launch
+        val lib = g.library.state.value
+        val t = lib.byId[cur.mediaId] ?: return@launch
+        val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
+        val ids = Autoplay.suggest(t, lib.tracks, queued, lib::plays)
+        if (ids.isNotEmpty()) player.addMediaItems(resolve(ids))
+    }
+
+    /** Save the opening of the next streamed song into the song cache, so skipping starts at once.
+     *  Only the next song, only its first [PREFETCH_BYTES]; nothing when it's a file on the phone. */
+    private fun prefetchNext() {
+        prefetchJob?.cancel()
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+        val uri = player.getMediaItemAt(next).localConfiguration?.uri ?: return
+        if (uri.scheme?.startsWith("http") != true) return
+        prefetchJob = scope.launch(Dispatchers.IO) {
+            delay(3_000) // let the current song get going first
+            runCatching {
+                if (g.mediaCache.getCachedBytes(uri.toString(), 0, PREFETCH_BYTES) >= PREFETCH_BYTES) return@runCatching
+                androidx.media3.datasource.cache.CacheWriter(remote.createDataSource(), DataSpec.Builder().setUri(uri).setLength(PREFETCH_BYTES).build(), null, null).cache()
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setUserAgent("Nocturne-Android").setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
-        val remote = CacheDataSource.Factory().setCache(g.mediaCache).setUpstreamDataSourceFactory(http).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        remote = CacheDataSource.Factory().setCache(g.mediaCache).setUpstreamDataSourceFactory(http).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val local = DefaultDataSource.Factory(this)
         val factory = DataSource.Factory { RoutingDataSource(remote.createDataSource(), local.createDataSource()) }
 
@@ -96,6 +142,12 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(listener)
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(networkCallback) }
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onAudioInputFormatChanged(t: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, f: Format, r: androidx.media3.exoplayer.DecoderReuseEvaluation?) {
+                g.audioQuality.value = Items.qualityLabel(f.sampleMimeType, f.sampleRate, f.pcmEncoding, maxOf(f.averageBitrate, f.bitrate))
+            }
+        })
         // play on the session the equalizer is attached to
         runCatching { player.setAudioSessionId(g.effects.sessionId) }
         scope.launch { g.eqSettings.distinctUntilChanged().collect { runCatching { g.effects.apply(it) } } }
@@ -152,11 +204,14 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             applyGain(); countedFor = null; saveSession()
+            g.audioQuality.value = null
+            prefetchNext()
+            autoplayIfLast()
             g.cacheEvictor.protectedKey = item?.localConfiguration?.uri?.toString()
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0; saveSession() }
-        override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession() }
-        override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession() }
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession(); prefetchNext() }
+        override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession(); prefetchNext() }
         override fun onRepeatModeChanged(mode: Int) { saveSession() }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -179,6 +234,7 @@ class PlaybackService : MediaSessionService() {
                         delay(RETRY_DELAYS[retries++])
                         if (player.currentMediaItem?.mediaId == item.mediaId && player.playbackState == Player.STATE_IDLE) { player.prepare(); player.play() }
                     }
+                    isNetwork(error) -> { retries = 0; waitingForNetwork = true; g.lastError.value = "No connection. ${t.title} will continue when you're back online" }
                     else -> { retries = 0; g.lastError.value = "Couldn't play ${t.title}. Check your connection" }
                 }
             }
@@ -186,6 +242,17 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var retries = 0
+    /** Gave up retrying: resume as soon as the phone is online again. */
+    @Volatile private var waitingForNetwork = false
+    private val networkCallback = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            scope.launch {
+                if (!waitingForNetwork) return@launch
+                waitingForNetwork = false
+                if (player.currentMediaItem != null && player.playbackState == Player.STATE_IDLE) { player.prepare(); player.play() }
+            }
+        }
+    }
     private fun isNetwork(e: PlaybackException) = e.errorCode in setOf(
         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
         PlaybackException.ERROR_CODE_IO_UNSPECIFIED, PlaybackException.ERROR_CODE_TIMEOUT)
@@ -246,6 +313,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         saveSession()
         session?.run { player.release(); release() }
         session = null

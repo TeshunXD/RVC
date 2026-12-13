@@ -23,6 +23,8 @@ data class PlayerUi(
     val repeat: Int = Player.REPEAT_MODE_OFF,
     val durationMs: Long = 0,
     val lossless: Boolean = false,
+    /** Queue positions in the order they'll actually play after the current one (follows shuffle). */
+    val upNext: List<Int> = emptyList(),
 )
 
 /**
@@ -61,7 +63,17 @@ class PlayerConnection(ctx: Context, private val scope: CoroutineScope) {
             repeat = c.repeatMode,
             durationMs = c.duration.coerceAtLeast(0),
             lossless = c.currentMediaItem?.mediaMetadata?.extras?.getBoolean(Items.EXTRA_LOSSLESS) == true,
+            upNext = playOrder(c.currentTimeline, c.currentMediaItemIndex, c.shuffleModeEnabled),
         )
+    }
+
+    /** Walk the timeline the way the player will (shuffle included), once through, without repeating. */
+    private fun playOrder(tl: androidx.media3.common.Timeline, from: Int, shuffle: Boolean): List<Int> {
+        if (tl.isEmpty || from < 0) return emptyList()
+        val out = ArrayList<Int>()
+        var i = tl.getNextWindowIndex(from, Player.REPEAT_MODE_OFF, shuffle)
+        while (i != androidx.media3.common.C.INDEX_UNSET && out.size < tl.windowCount) { out += i; i = tl.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, shuffle) }
+        return out
     }
 
     /** Read often by the progress bar; cheap. */
