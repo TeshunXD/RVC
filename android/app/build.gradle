@@ -127,3 +127,22 @@ dependencies {
     testImplementation "androidx.work:work-testing:2.10.0"
     testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0"
 }
+
+// Robolectric's own downloader is flaky on CI runners; fetch its Android SDK jar through Gradle instead
+// (same repositories and cache as everything else) and run Robolectric offline against it.
+configurations { robolectricSdk }
+dependencies {
+    robolectricSdk "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7"  // tests run on API 34
+    robolectricSdk "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"  // compileSdk 35 resources
+}
+def robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
+tasks.register("robolectricSdk", Copy) {
+    from configurations.robolectricSdk
+    into robolectricDir
+}
+tasks.withType(Test).configureEach {
+    dependsOn "robolectricSdk"
+    systemProperty "robolectric.offline", "true"
+    systemProperty "robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath
+}
+
