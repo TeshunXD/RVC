@@ -12,3 +12,4 @@ Outro vocal +4 dB so the 8D/reverb effect is clearly audible.
 More original-lead spots (120 ms crossfades): 0:18.3-0:19.8, 1:01.8-1:03.2, 1:13.3-1:17.0, 1:40.3-1:41.9
 (merge times 2:34.8-2:36.3, 3:18.3-3:19.7, 3:29.8-3:33.5, 3:56.8-3:58.4). Backing follows: no Carti echo in backing there.
 Backing vocals now get the same 8D outro (reverb, echo taps, rotation) as the lead from 1:47.2.
+More original-lead spots: 0:23.0-0:26.4, 1:25.1-1:28.3, 1:31.8-1:35.2 (merge 2:39.5-2:42.9, 3:41.6-3:44.8, 3:48.3-3:51.7).

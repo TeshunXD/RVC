@@ -11,7 +11,7 @@ def win(a, b, xf=xf):
     dn = np.cos(np.clip((t - (b - xf / 2)) / xf, 0, 1) * np.pi / 2) if b < END else np.ones(n)
     return up * dn
 gl = np.clip(win(46.5, 48.2) + win(53.3, 56.5) + win(107.2, END)
-            + sum(win(a, b, 0.12) for a, b in [(18.3, 19.8), (61.8, 63.2), (73.3, 77.0), (100.3, 101.9)]), 0, 1); gc = 1 - gl
+            + sum(win(a, b, 0.12) for a, b in [(18.3, 19.8), (61.8, 63.2), (73.3, 77.0), (100.3, 101.9), (23.0, 26.4), (85.1, 88.3), (91.8, 95.2)]), 0, 1); gc = 1 - gl
 lead_o = o * 10 ** (1.2 / 20)
 i0 = int(107.2 * sr)
 def outro8d(x):
