@@ -230,13 +230,17 @@ fun NowPlaying() {
     }
 }
 
+internal fun speedLabel(s: Float) = (if (s % 1f == 0f) "%.0f" else if ((s * 10) % 1f == 0f) "%.1f" else "%.2f").format(s) + "×"
+
 private fun lerpDark(c: Color, k: Float) = Color(c.red * k, c.green * k, c.blue * k, 1f)
 
 @Composable
 private fun TitleRow(t: TrackEntity, fav: Boolean, big: Boolean) {
     val app = LocalApp.current
     val l = lib()
+    val ui by app.player.ui.collectAsState()
     var menu by remember { mutableStateOf(false) }
+    var speedMenu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(t.title, style = (if (big) T.title3 else T.headline).copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -256,8 +260,15 @@ private fun TitleRow(t: TrackEntity, fav: Boolean, big: Boolean) {
                     Triple("Create Station", Icons.Rounded.Sensors) { app.player.play(listOf(t.id) + l.similarTracks(t, 40).map { it.id }) },
                     Triple("Go to Album", Icons.Rounded.Album) { app.album(t.album) },
                     Triple("Go to Artist", Icons.Rounded.Person) { app.artist(t.artist) },
+                    Triple("Playback Speed (${speedLabel(ui.speed)})", Icons.Rounded.Speed) { speedMenu = true },
                 ).forEach { (label, icon, act) ->
                     DropdownMenuItem({ Text(label, style = T.body) }, { menu = false; act() }, trailingIcon = { Icon(icon, null, modifier = Modifier.size(20.dp)) }, modifier = Modifier.widthIn(min = 230.dp))
+                }
+            }
+            DropdownMenu(speedMenu, { speedMenu = false }, containerColor = N.elev2, shape = RoundedCornerShape(14.dp)) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+                    DropdownMenuItem({ Text(speedLabel(s), style = T.body) }, { speedMenu = false; app.player.setSpeed(s) },
+                        trailingIcon = { if (kotlin.math.abs(ui.speed - s) < 0.01f) Icon(Icons.Rounded.Check, null, modifier = Modifier.size(20.dp)) }, modifier = Modifier.widthIn(min = 180.dp))
                 }
             }
         }

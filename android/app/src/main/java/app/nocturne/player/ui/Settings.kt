@@ -178,6 +178,10 @@ fun SettingsScreen() {
         item { SettingLink("Clear listening history") { confirm = "history" } }
         item { SettingLink("Clear Liked Songs") { confirm = "likes" } }
         item {
+            val hidden by g.library.dismissed.collectAsState()
+            if (hidden.isNotEmpty()) SettingLink("Show hidden suggestions again (${hidden.size})") { g.library.resetDismissed() }
+        }
+        item {
             Text("Nocturne ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nMusic streams from Nocturne's library and is never bundled into the app.",
                 style = MaterialTheme.typography.bodyMedium, fontSize = 12.sp, modifier = Modifier.padding(16.dp, 24.dp))
         }
@@ -192,7 +196,7 @@ fun SettingsScreen() {
         "signout" -> ConfirmDialog("Sign out?", "Your account's library stays on the server. This phone goes back to the library you had before signing in.", "Sign out", { confirm = null }) {
             confirm = null; app.scope.launch { g.account.signOut(); app.toast("Signed out") }
         }
-        "history" -> ConfirmDialog("Clear listening history?", "Recently played and play counts will be cleared.", "Clear", { confirm = null }) { confirm = null; g.library.clearHistory() }
+        "history" -> ConfirmDialog("Clear listening history?", "Recently played, play counts and skips will be cleared.", "Clear", { confirm = null }) { confirm = null; g.library.clearHistory() }
         "likes" -> ConfirmDialog("Clear Liked Songs?", "All songs will be removed from Liked Songs.", "Clear", { confirm = null }) { confirm = null; g.library.clearLikes() }
         "cache" -> ConfirmDialog("Clear song cache?", "Songs will download again next time you play them.", "Clear", { confirm = null }) {
             confirm = null

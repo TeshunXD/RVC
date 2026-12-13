@@ -97,6 +97,10 @@ class PlaybackService : MediaSessionService() {
     private var lossless = true
     private var soundCheck = true
     private var countedFor: String? = null
+    // the song playing at the last tick, for telling skips from songs heard through
+    private var heardId: String? = null
+    private var heardMs = 0L
+    private var heardDuration = 0L
     private lateinit var remote: CacheDataSource.Factory
     private var prefetchJob: Job? = null
 
@@ -197,12 +201,21 @@ class PlaybackService : MediaSessionService() {
         val idx = items.indexOfFirst { it.mediaId == wanted }.coerceAtLeast(0)
         player.shuffleModeEnabled = p[Prefs.K.shuffle] ?: false
         player.repeatMode = p[Prefs.K.repeat] ?: Player.REPEAT_MODE_OFF
+        player.setPlaybackSpeed(p[Prefs.K.speed] ?: 1f)
         return Triple(items, idx, p[Prefs.K.position] ?: 0L)
     }
 
     // ---------------------------------------------------------------- player events
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            val prev = heardId
+            when (Signals.classify(reason, prev, item?.mediaId, heardMs, heardDuration, countedFor == prev)) {
+                Signals.Kind.SKIP -> prev?.let { scope.launch { g.library.countSkip(it) } }
+                Signals.Kind.COMPLETE -> prev?.let { scope.launch { g.library.countComplete(it) } }
+                Signals.Kind.REPLAY -> prev?.let { scope.launch { g.library.countComplete(it); g.library.countReplay(it) } }
+                Signals.Kind.NONE -> {}
+            }
+            heardId = item?.mediaId; heardMs = 0; heardDuration = 0
             applyGain(); countedFor = null; saveSession()
             g.audioQuality.value = null
             prefetchNext()
@@ -213,6 +226,7 @@ class PlaybackService : MediaSessionService() {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession(); prefetchNext() }
         override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession(); prefetchNext() }
         override fun onRepeatModeChanged(mode: Int) { saveSession() }
+        override fun onPlaybackParametersChanged(params: PlaybackParameters) { scope.launch { g.prefs.set(Prefs.K.speed, params.speed) } }
 
         override fun onPlayerError(error: PlaybackException) {
             val item = player.currentMediaItem ?: return
@@ -279,6 +293,7 @@ class PlaybackService : MediaSessionService() {
     /** A song counts as played after 30 s (or half of a short one), like on the website. */
     private suspend fun tick() {
         val item = player.currentMediaItem ?: return
+        if (item.mediaId == heardId) { heardMs = player.currentPosition; heardDuration = player.duration.coerceAtLeast(0) }
         if (player.isPlaying && countedFor != item.mediaId) {
             val d = player.duration.takeIf { it > 0 } ?: return
             if (player.currentPosition >= minOf(30_000L, d / 2)) {

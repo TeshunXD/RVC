@@ -69,6 +69,17 @@ data class HistoryEntity(@PrimaryKey(autoGenerate = true) val rowId: Long = 0, v
 @Entity(tableName = "fav_artists")
 data class FavArtistEntity(@PrimaryKey val name: String, val at: Long)
 
+/** How you react to a song beyond play counts: skipped early, played to the end, played again.
+ *  Kept on this phone only (the website's account format has no place for it). */
+@Entity(tableName = "signals")
+data class SignalEntity(
+    @PrimaryKey val trackId: String,
+    val skips: Int = 0,
+    val completes: Int = 0,
+    val replays: Int = 0,
+    val lastSkip: Long = 0,
+)
+
 /** A folder you picked; we keep its persisted read permission. */
 @Entity(tableName = "folders")
 data class FolderEntity(@PrimaryKey val uri: String, val name: String, val added: Long, val songCount: Int = 0)
@@ -156,6 +167,16 @@ interface ActivityDao {
 }
 
 @Dao
+interface SignalDao {
+    @Query("SELECT * FROM signals") fun all(): Flow<List<SignalEntity>>
+    @Query("INSERT OR IGNORE INTO signals (trackId, skips, completes, replays, lastSkip) VALUES (:id, 0, 0, 0, 0)") suspend fun ensure(id: String)
+    @Query("UPDATE signals SET skips = skips + 1, lastSkip = :at WHERE trackId = :id") suspend fun addSkip(id: String, at: Long)
+    @Query("UPDATE signals SET completes = completes + 1 WHERE trackId = :id") suspend fun addComplete(id: String)
+    @Query("UPDATE signals SET replays = replays + 1 WHERE trackId = :id") suspend fun addReplay(id: String)
+    @Query("DELETE FROM signals") suspend fun clear()
+}
+
+@Dao
 interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY added") fun all(): Flow<List<FolderEntity>>
     @Query("SELECT * FROM folders") suspend fun allNow(): List<FolderEntity>
@@ -165,8 +186,8 @@ interface FolderDao {
 
 @Database(
     entities = [TrackEntity::class, ArtistEntity::class, PlaylistEntity::class, PlaylistItem::class, LikeEntity::class,
-        PlayCountEntity::class, HistoryEntity::class, FavArtistEntity::class, FolderEntity::class],
-    version = 1,
+        PlayCountEntity::class, HistoryEntity::class, FavArtistEntity::class, FolderEntity::class, SignalEntity::class],
+    version = 2,
     exportSchema = true,
 )
 abstract class NocturneDb : RoomDatabase() {
@@ -175,6 +196,7 @@ abstract class NocturneDb : RoomDatabase() {
     abstract fun playlists(): PlaylistDao
     abstract fun activity(): ActivityDao
     abstract fun folders(): FolderDao
+    abstract fun signals(): SignalDao
 
     companion object {
         /**
@@ -182,16 +204,19 @@ abstract class NocturneDb : RoomDatabase() {
          * an update must not erase playlists, likes or history). Schemas are exported to
          * app/schemas so each migration can be tested against the real old schema.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf()
+        /** 1 → 2: listening signals for recommendations. Only adds a table; nothing existing is touched. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `signals` (`trackId` TEXT NOT NULL, `skips` INTEGER NOT NULL, `completes` INTEGER NOT NULL, " +
+                    "`replays` INTEGER NOT NULL, `lastSkip` INTEGER NOT NULL, PRIMARY KEY(`trackId`))")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
 
         fun open(ctx: Context): NocturneDb =
             Room.databaseBuilder(ctx, NocturneDb::class.java, "nocturne.db")
                 .addMigrations(*MIGRATIONS)
                 .build()
     }
-}
-
-@Suppress("unused")
-private val exampleMigration = object : Migration(1, 2) {
-    override fun migrate(db: SupportSQLiteDatabase) { /* e.g. db.execSQL("ALTER TABLE tracks ADD COLUMN bpm REAL") */ }
 }

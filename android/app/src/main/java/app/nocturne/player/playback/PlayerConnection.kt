@@ -25,6 +25,7 @@ data class PlayerUi(
     val lossless: Boolean = false,
     /** Queue positions in the order they'll actually play after the current one (follows shuffle). */
     val upNext: List<Int> = emptyList(),
+    val speed: Float = 1f,
 )
 
 /**
@@ -64,6 +65,7 @@ class PlayerConnection(ctx: Context, private val scope: CoroutineScope) {
             durationMs = c.duration.coerceAtLeast(0),
             lossless = c.currentMediaItem?.mediaMetadata?.extras?.getBoolean(Items.EXTRA_LOSSLESS) == true,
             upNext = playOrder(c.currentTimeline, c.currentMediaItemIndex, c.shuffleModeEnabled),
+            speed = c.playbackParameters.speed,
         )
     }
 
@@ -102,6 +104,7 @@ class PlayerConnection(ctx: Context, private val scope: CoroutineScope) {
     fun addToQueue(ids: List<String>) = controller?.let { c -> if (c.mediaItemCount == 0) play(ids) else c.addMediaItems(items(ids)) }
     fun removeAt(index: Int) = controller?.removeMediaItem(index)
     fun move(from: Int, to: Int) = controller?.moveMediaItem(from, to)
+    fun setSpeed(speed: Float) = controller?.setPlaybackSpeed(speed)
 
     /** Screenshot tests show a song without a real player. */
     @androidx.annotation.VisibleForTesting fun showForTest(ui: PlayerUi) { _ui.value = ui }

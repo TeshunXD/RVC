@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.nocturne.player.data.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.time.Instant
 import java.time.LocalDate
@@ -76,6 +79,12 @@ fun HomeScreen() {
     val l = lib()
     val ui by app.player.ui.collectAsState()
     val greeting = remember { when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }
+    val dismissed by app.graph.library.dismissed.collectAsState()
+    // worked out off the main thread; recomputed when the library, your activity or your "Not Interested" list change
+    val home by produceState(Discovery.Home(), l, dismissed) {
+        value = withContext(Dispatchers.Default) { Discovery.build(l, dismissed, System.currentTimeMillis()) }
+    }
+    fun no(key: String, what: String) { app.graph.library.dismiss(key); app.toast("Hidden: $what. Bring it back in Settings") }
     LargeTitlePage("Home", actions = { Avatar() }) {
         if (!l.loaded || l.tracks.isEmpty()) {
             item { if (l.loaded) EmptyState(Icons.Rounded.CloudOff, "No music yet", "Connect to the internet to load the Nocturne library, or add music from your phone in Settings.", "Open Settings") { app.go("settings") } else LoadingRow() }
@@ -85,10 +94,19 @@ fun HomeScreen() {
 
         // Top Picks: tall cards with a caption above, artwork on top and a tinted label below
         item {
-            val picks = topPicks(l)
+            val picks = topPicks(l, home.mix)
             SectionHeader("Top Picks for You", topPadding = 18.dp)
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(picks) { p -> PickCard(p) }
+            }
+        }
+        if (home.continueListening.isNotEmpty()) item {
+            ReasonHeader("Continue Listening", "Albums you started and haven't finished", onDismiss = null)
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(home.continueListening, key = { it.album.name }) { r ->
+                    val ids = r.album.tracks.map { it.id }
+                    Tile(r.album.name, "Next: ${r.next.title}", r.album.art, { app.player.play(ids, ids.indexOf(r.next.id).coerceAtLeast(0)) })
+                }
             }
         }
         val recent = recentCollections(l)
@@ -96,10 +114,22 @@ fun HomeScreen() {
             SectionHeader("Recently Played", onClick = { app.go("recent") })
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(recent) { c -> CollectionTile(c) } }
         }
-        val most = l.tracks.filter { l.plays(it.id) > 0 }.sortedByDescending { l.plays(it.id) }.take(16)
-        if (most.isNotEmpty()) item {
-            SectionHeader("On Repeat", onClick = { app.go("top") })
-            SongGridShelf(most)
+        val heavy = home.heavyRotation
+        if (heavy != null) item {
+            ReasonHeader(heavy.title, heavy.reason, onDismiss = { no(heavy.key, heavy.title) }, onClick = { app.go("top") })
+            SongGridShelf(heavy.tracks)
+        } else {
+            val most = l.tracks.filter { l.plays(it.id) > 0 }.sortedByDescending { l.plays(it.id) }.take(16)
+            if (most.isNotEmpty()) item {
+                SectionHeader("On Repeat", onClick = { app.go("top") })
+                SongGridShelf(most)
+            }
+        }
+        home.because.forEach { b ->
+            item(key = b.key) {
+                ReasonHeader(b.title, b.reason, onDismiss = { no(b.key, b.title) })
+                SongGridShelf(b.tracks, suggested = true)
+            }
         }
         item { Shelf("Recently Added", l.albumsByAdded().take(14), onHeader = { app.go("library/albums") }) { a -> Tile(a.name, a.artist, a.art, { app.album(a.name) }) } }
         if (ui.currentId == null && l.history.isEmpty()) item {
@@ -109,6 +139,20 @@ fun HomeScreen() {
         item { Shelf("Your Playlists", l.playlists, onHeader = { app.go("library/playlists") }) { p -> Tile(p.p.name, plural(p.trackIds.size, "song"), null, { app.playlist(p.p.id) }, artSlot = { PlaylistArt(p.p.image, p.trackIds, 166.dp, RoundedCornerShape(8.dp)) }) } }
         item { Shelf("Artists You Love", l.artists.filter { it.mainCount > 0 }.sortedByDescending { a -> a.tracks.sumOf { l.plays(it.id) } }.take(14), onHeader = { app.go("library/artists") }) { a ->
             Tile(a.name, null, a.image, { app.artist(a.name) }, size = 130.dp, round = true, icon = Icons.Rounded.Person)
+        } }
+        home.discover?.let { d -> item(key = d.key) {
+            ReasonHeader(d.title, d.reason, onDismiss = { no(d.key, d.title) })
+            SongGridShelf(d.tracks, suggested = true)
+        } }
+        home.albumsToLove?.let { a -> item(key = a.key) {
+            ReasonHeader(a.title, a.reason, onDismiss = { no(a.key, a.title) })
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(a.albums, key = { it.name }) { al -> Tile(al.name, al.artist, al.art, { app.album(al.name) }) }
+            }
+        } }
+        home.forgotten?.let { f -> item(key = f.key) {
+            ReasonHeader(f.title, f.reason, onDismiss = { no(f.key, f.title) })
+            SongGridShelf(f.tracks, suggested = true)
         } }
         if (l.likes.isNotEmpty()) item {
             val favs = l.likes.mapNotNull { l.byId[it.trackId] }.take(16)
@@ -124,13 +168,15 @@ fun LoadingRow() = Box(Modifier.fillMaxWidth().padding(64.dp), Alignment.Center)
 private data class Pick(val caption: String, val title: String, val sub: String, val art: String?, val play: List<String>, val open: (() -> Unit)?, val starred: Boolean = false)
 
 @Composable
-private fun topPicks(l: LibraryState): List<Pick> {
+private fun topPicks(l: LibraryState, personal: Discovery.SongShelf?): List<Pick> {
     val app = LocalApp.current
     val seed = remember { System.currentTimeMillis() / 86_400_000 }
-    return remember(l.tracks, l.likes, l.history, seed) {
+    return remember(l.tracks, l.likes, l.history, seed, personal) {
         buildList {
-            val mix = l.tracks.shuffled(java.util.Random(seed)).take(40)
-            add(Pick("Made for You", "Nocturne Mix", mix.take(3).map { it.artist }.distinct().joinToString(", "), mix.firstOrNull()?.artUri, mix.map { it.id }, null))
+            // only called "Made for You" once there's listening to base it on; before that it's an honest shuffle
+            val mix = personal?.tracks ?: l.tracks.shuffled(java.util.Random(seed)).take(40)
+            add(Pick(if (personal != null) "Made for You" else "Shuffle the Library", if (personal != null) "Your Mix" else "Nocturne Mix",
+                mix.take(3).map { it.artist }.distinct().joinToString(", "), mix.firstOrNull()?.artUri, mix.map { it.id }, null))
             if (l.likes.isNotEmpty()) {
                 val f = l.likes.mapNotNull { l.byId[it.trackId] }
                 add(Pick("Your Favorites", "Favorite Songs", plural(f.size, "song"), null, f.map { it.id }, { app.go("favorites") }, starred = true))
@@ -196,7 +242,7 @@ private fun CollectionTile(c: Coll) {
 
 /** Four rows of songs that scroll sideways in pages (the "song shelf" layout). */
 @Composable
-fun SongGridShelf(songs: List<TrackEntity>) {
+fun SongGridShelf(songs: List<TrackEntity>, suggested: Boolean = false) {
     val app = LocalApp.current
     val w = (LocalConfiguration.current.screenWidthDp - 40).dp
     val rows = minOf(4, songs.size).coerceAtLeast(1)
@@ -215,7 +261,7 @@ fun SongGridShelf(songs: List<TrackEntity>) {
                                 Text(t.title, style = T.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${t.artist} · ${t.album}", style = T.footnote.copy(fontSize = 14.sp), color = N.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            IconButton(onClick = { app.menuFor = TrackMenuRequest(t) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreHoriz, "More", tint = N.text, modifier = Modifier.size(20.dp)) }
+                            IconButton(onClick = { app.menuFor = TrackMenuRequest(t, suggested = suggested) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreHoriz, "More", tint = N.text, modifier = Modifier.size(20.dp)) }
                         }
                         if ((i + 1) % rows != 0) HorizontalDivider(thickness = 0.5.dp, color = N.line)
                     }
@@ -429,8 +475,10 @@ fun LibraryPlaylists() {
 fun LibraryArtists() {
     val app = LocalApp.current
     val l = lib()
-    LargeTitlePage("Artists", back = true) {
-        items(l.artists.sortedBy { it.name.lowercase() }, key = { it.name }) { a ->
+    var sort by rememberSaveable { mutableStateOf("Name") }
+    val list = remember(l, sort) { LibrarySort.artists(l, sort) }
+    LargeTitlePage("Artists", back = true, actions = { SortMenu(sort, LibrarySort.ARTISTS) { sort = it } }) {
+        items(list, key = { it.name }) { a ->
             ListRow(a.name, null, { app.artist(a.name) }, { Art(a.image, 48.dp, shape = CircleShape, icon = Icons.Rounded.Person) })
         }
     }
@@ -441,8 +489,8 @@ fun LibraryAlbums() {
     val app = LocalApp.current
     val l = lib()
     var sort by rememberSaveable { mutableStateOf("Recently Added") }
-    val list = when (sort) { "Title" -> l.albums; "Artist" -> l.albums.sortedBy { it.artist.lowercase() }; else -> l.albumsByAdded() }
-    LargeTitlePage("Albums", back = true, actions = { SortMenu(sort, listOf("Recently Added", "Title", "Artist")) { sort = it } }) {
+    val list = remember(l, sort) { LibrarySort.albums(l, sort) }
+    LargeTitlePage("Albums", back = true, actions = { SortMenu(sort, LibrarySort.ALBUMS) { sort = it } }) {
         items(list.chunked(2)) { row ->
             val w = ((LocalConfiguration.current.screenWidthDp - 40 - 14) / 2).dp
             Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) { row.forEach { a -> Tile(a.name, a.artist, a.art, { app.album(a.name) }, size = w) } }
@@ -455,8 +503,8 @@ fun LibrarySongs() {
     val app = LocalApp.current
     val l = lib()
     var sort by rememberSaveable { mutableStateOf("Recently Added") }
-    val list = when (sort) { "Title" -> l.tracks.sortedBy { it.title.lowercase() }; "Artist" -> l.tracks.sortedBy { it.artist.lowercase() }; "Most Played" -> l.tracks.sortedByDescending { l.plays(it.id) }; else -> l.tracks.sortedByDescending { it.added } }
-    LargeTitlePage("Songs", back = true, actions = { SortMenu(sort, listOf("Recently Added", "Title", "Artist", "Most Played")) { sort = it } }) {
+    val list = remember(l, sort) { LibrarySort.songs(l, sort) }
+    LargeTitlePage("Songs", back = true, actions = { SortMenu(sort, LibrarySort.SONGS) { sort = it } }) {
         item { PlayShufflePills({ app.player.play(list.map { it.id }) }, { app.player.play(list.map { it.id }, shuffle = true) }) }
         itemsIndexed(list, key = { _, t -> t.id }) { i, t -> SongRow(t, { app.player.play(list.map { it.id }, i) }) }
     }
@@ -501,11 +549,14 @@ fun SearchScreen() {
         if (term.isBlank()) return@launch
         app.graph.prefs.set(Prefs.K.searches, JSONArray((listOf(term) + recent.filter { !it.equals(term, true) }).take(10)).toString())
     }
-    val needle = q.trim().lowercase()
-    val songs = remember(needle, l) { if (needle.isEmpty()) emptyList() else l.tracks.filter { t -> listOfNotNull(t.title, t.artist, t.featuring, t.album, t.genre).any { needle in it.lowercase() } || (needle.length > 3 && t.lyrics?.lowercase()?.contains(needle) == true) }.sortedByDescending { score(it.title, needle) + l.plays(it.id) / 50.0 } }
-    val artists = remember(needle, l) { if (needle.isEmpty()) emptyList() else l.artists.filter { needle in it.name.lowercase() }.sortedByDescending { score(it.name, needle) } }
-    val albums = remember(needle, l) { if (needle.isEmpty()) emptyList() else l.albums.filter { needle in it.name.lowercase() || needle in it.artist.lowercase() }.sortedByDescending { score(it.name, needle) } }
-    val playlists = remember(needle, l) { if (needle.isEmpty()) emptyList() else l.playlists.filter { needle in it.p.name.lowercase() } }
+    val needle = q.trim()
+    // searched off the main thread, a moment after you stop typing; a newer keystroke cancels the older search
+    val res by produceState(Search.Results(), needle, l) {
+        if (needle.isEmpty()) { value = Search.Results(); return@produceState }
+        delay(120)
+        value = withContext(Dispatchers.Default) { Search.run(l, needle) }
+    }
+    val songs = res.songs; val artists = res.artists; val albums = res.albums; val playlists = res.playlists
 
     LargeTitlePage("Search", actions = { Avatar() }) {
         item {
@@ -537,10 +588,13 @@ fun SearchScreen() {
             }
             return@LargeTitlePage
         }
+        if (res.suggestions.isNotEmpty()) items(res.suggestions, key = { "sug" + it.first + it.second }) { (k, name) ->
+            ListRow(name, k.name, { q = name; keep(name) }, { Icon(Icons.Rounded.Search, null, tint = N.sub, modifier = Modifier.size(22.dp)) }, trailing = {}, divider = false)
+        }
         item {
             SegmentedControl(listOf("Top Results", "Songs", "Artists", "Albums"), scope) { scope = it }
         }
-        if (songs.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()) {
+        if (res.isEmpty) {
             item { EmptyState(Icons.Rounded.SearchOff, "No Results", "Try a new search.") }
             return@LargeTitlePage
         }
@@ -552,9 +606,15 @@ fun SearchScreen() {
             ListRow(a.name, kind(a) + " · " + a.artist, { keep(q.trim()); app.album(a.name) }, { Art(a.art, 56.dp) })
         }
         if (all && playlists.isNotEmpty()) items(playlists) { p -> ListRow(p.p.name, "Playlist", { app.playlist(p.p.id) }, { PlaylistArt(p.p.image, p.trackIds, 56.dp) }) }
+        if (all && res.genres.isNotEmpty()) items(res.genres.take(3), key = { "g$it" }) { gname ->
+            ListRow(gname, "Genre", { keep(q.trim()); app.go("genre/${android.net.Uri.encode(gname)}") }, { Art(l.tracks.firstOrNull { it.genre == gname }?.artUri, 56.dp, icon = Icons.Rounded.Category) })
+        }
         if ((all || scope == "Songs") && songs.isNotEmpty()) {
             val shown = if (all) songs.take(12) else songs
-            itemsIndexed(shown, key = { _, t -> "s" + t.id }) { i, t -> SongRow(t, { keep(q.trim()); app.player.play(shown.map { it.id }, i) }, subtitle = "Song · ${t.artist}") }
+            itemsIndexed(shown, key = { _, t -> "s" + t.id }) { i, t ->
+                val from = Search.sourceLabel(t.source) + (res.alsoIn[t.id]?.let { " · also in " + it.joinToString() } ?: "")
+                SongRow(t, { keep(q.trim()); app.player.play(shown.map { it.id }, i) }, subtitle = "Song · ${t.artist} · $from")
+            }
         }
     }
 }
@@ -571,7 +631,6 @@ fun SegmentedControl(options: List<String>, selected: String, onSelect: (String)
     }
 }
 
-private fun score(s: String, n: String): Double { val l = s.lowercase(); return when { l == n -> 3.0; l.startsWith(n) -> 2.0; l.split(' ').any { it.startsWith(n) } -> 1.5; else -> 1.0 } }
 
 // ================================================================ album / playlist / favorites
 /**

@@ -65,7 +65,7 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
             it[Prefs.K.token] = TokenVault.seal(r.getString("token")); it[Prefs.K.user] = u.toString(); it[Prefs.K.owner] = u.getString("username")
             it[Prefs.K.syncDirty] = false; it[Prefs.K.syncUpdated] = 0L
         }
-        library.import(null)
+        library.import(null); library.clearSignals()
         runCatching { pull() }
     }
 
@@ -76,6 +76,7 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
         if (callServer) runCatching { api("logout", "POST") }
         prefs.edit { it.remove(Prefs.K.token); it.remove(Prefs.K.user); it.remove(Prefs.K.owner); it.remove(Prefs.K.syncDirty); it.remove(Prefs.K.syncUpdated) }
         library.import(if (guestFile.exists()) runCatching { JSONObject(guestFile.readText()) }.getOrNull() else null)
+        library.clearSignals()
     }
 
     /** Signed out elsewhere, password changed or the session expired. */

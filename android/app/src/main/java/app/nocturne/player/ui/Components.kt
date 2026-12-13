@@ -70,7 +70,7 @@ class AppState(val graph: Graph, val player: PlayerConnection, val nav: NavHostC
     fun toast(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
 }
 
-data class TrackMenuRequest(val track: TrackEntity, val playlistId: String? = null, val index: Int = -1)
+data class TrackMenuRequest(val track: TrackEntity, val playlistId: String? = null, val index: Int = -1, val suggested: Boolean = false)
 
 val LocalApp = staticCompositionLocalOf<AppState> { error("no app") }
 /** Space the floating mini-player and tab bar take at the bottom of every page. */
@@ -147,6 +147,30 @@ fun LargeTitlePage(
             }
             AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
                 Text(title, style = T.headline, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.statusBarsPadding().height(44.dp).wrapContentHeight().padding(horizontal = 96.dp))
+            }
+        }
+    }
+}
+
+/** A suggestion shelf's header: title, why it's there, and a way to say no to it. */
+@Composable
+fun ReasonHeader(title: String, reason: String, onDismiss: (() -> Unit)?, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 26.dp, start = 20.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).then(if (onClick != null) Modifier.clickable(noRipple, null, onClick = onClick) else Modifier)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = T.title2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (onClick != null) { Spacer(Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, null, tint = N.sub, modifier = Modifier.size(15.dp)) }
+            }
+            Text(reason, style = T.footnote, color = N.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onDismiss != null) {
+            var open by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { open = true }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.MoreHoriz, "More for $title", tint = N.sub, modifier = Modifier.size(20.dp)) }
+                DropdownMenu(open, { open = false }, containerColor = N.elev2) {
+                    DropdownMenuItem(text = { Text("Not Interested", style = T.body) }, leadingIcon = { Icon(Icons.Rounded.ThumbDown, null, tint = N.text) },
+                        onClick = { open = false; onDismiss() })
+                }
             }
         }
     }
@@ -366,6 +390,14 @@ fun TrackMenu() {
                 MenuItem(Icons.Rounded.LowPriority, "Play Next") { act { app.player.playNext(listOf(t.id)); app.toast("Playing Next") } }
                 MenuItem(Icons.AutoMirrored.Filled.QueueMusic, "Play Last") { act { app.player.addToQueue(listOf(t.id)); app.toast("Added to Queue") } }
                 MenuItem(Icons.Rounded.Sensors, "Create Station") { act { val ids = listOf(t.id) + l.similarTracks(t, 40).map { it.id }; app.player.play(ids) } }
+            }
+            if (req.suggested) {
+                Spacer(Modifier.height(8.dp))
+                MenuGroup {
+                    MenuItem(Icons.Rounded.ThumbDown, "Not Interested") {
+                        act { app.graph.library.dismiss(t.id); app.toast("You won't see ${t.title} in suggestions") }
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             MenuGroup {

@@ -24,6 +24,7 @@ data class LibraryState(
     val plays: Map<String, Int> = emptyMap(),
     val history: List<HistoryEntity> = emptyList(),
     val favArtists: List<String> = emptyList(),
+    val signals: Map<String, SignalEntity> = emptyMap(),
     val overrides: Overrides = Overrides(),
     val loaded: Boolean = false,
 ) {
@@ -64,12 +65,13 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
     @Suppress("UNCHECKED_CAST")
     val state: StateFlow<LibraryState> = combine(
         listOf(db.tracks().all(), db.artists().all(), db.playlists().all(), db.playlists().items(), db.activity().likes(),
-            db.activity().plays(), db.activity().history(), db.activity().favArtists(), overrides)
+            db.activity().plays(), db.activity().history(), db.activity().favArtists(), overrides, db.signals().all())
     ) { a ->
         val ov = a[8] as Overrides
+        val sig = (a[9] as List<SignalEntity>).associateBy { it.trackId }
         val tracks = (a[0] as List<TrackEntity>).filter { it.id !in ov.hidden }
         build(tracks, a[1] as List<ArtistEntity>, a[2] as List<PlaylistEntity>, a[3] as List<PlaylistItem>, a[4] as List<LikeEntity>,
-            a[5] as List<PlayCountEntity>, a[6] as List<HistoryEntity>, a[7] as List<FavArtistEntity>, ov)
+            a[5] as List<PlayCountEntity>, a[6] as List<HistoryEntity>, a[7] as List<FavArtistEntity>, ov).copy(signals = sig)
     }.stateIn(scope, SharingStarted.Eagerly, LibraryState())
 
     private fun build(tracks: List<TrackEntity>, artistImgs: List<ArtistEntity>, pls: List<PlaylistEntity>, items: List<PlaylistItem>,
@@ -83,7 +85,7 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
         val itemsBy = items.groupBy { it.playlistId }
         return LibraryState(tracks, byId, albums, artists,
             pls.map { Playlist(it, itemsBy[it.id].orEmpty().sortedBy { i -> i.position }.map { i -> i.trackId }) },
-            likes, playMap, history, favs.map { it.name }, ov, loaded = true)
+            likes, playMap, history, favs.map { it.name }, overrides = ov, loaded = true)
     }
 
     /** Albums and artists only change when songs do. Plays, likes and history change all the time, so the
@@ -110,6 +112,20 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
     }
 
     private fun changed() { changes.tryEmit(Unit) }
+
+    // ---------------------------------------------------------------- "Not Interested"
+    /** Song ids and shelf keys ("because:Artist", "album:Name", "discover"…) you asked not to be suggested. */
+    val dismissed: StateFlow<Set<String>> = prefs.flow(Prefs.K.dismissed, "[]").map { j ->
+        runCatching { JSONArray(j).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet())
+    }.stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    fun dismiss(key: String) = scope.launch {
+        // newest last; old ones fall off so the list can't grow forever
+        val keep = (dismissed.value - key).toList().takeLast(499) + key
+        prefs.set(Prefs.K.dismissed, JSONArray(keep).toString())
+    }
+    fun undismiss(key: String) = scope.launch { prefs.set(Prefs.K.dismissed, JSONArray((dismissed.value - key).toList()).toString()) }
+    fun resetDismissed() = scope.launch { prefs.set(Prefs.K.dismissed, "[]") }
 
     // ---------------------------------------------------------------- your actions
     fun toggleLike(id: String) = scope.launch {
@@ -168,7 +184,15 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
         changed()
     }
 
-    fun clearHistory() = scope.launch { db.activity().clearHistory(); db.activity().clearPlays(); changed() }
+    /** Left before it counted as a play. Local only: not part of the synced account data. */
+    suspend fun countSkip(id: String) { db.signals().ensure(id); db.signals().addSkip(id, System.currentTimeMillis()) }
+    suspend fun countComplete(id: String) { db.signals().ensure(id); db.signals().addComplete(id) }
+    suspend fun countReplay(id: String) { db.signals().ensure(id); db.signals().addReplay(id) }
+
+    /** Another person's library is coming in: their skips aren't yours. */
+    suspend fun clearSignals() = db.signals().clear()
+
+    fun clearHistory() = scope.launch { db.activity().clearHistory(); db.activity().clearPlays(); db.signals().clear(); changed() }
     fun clearLikes() = scope.launch { db.activity().clearLikes(); changed() }
 
     // ---------------------------------------------------------------- sync format (same JSON as the website)

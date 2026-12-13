@@ -25,12 +25,14 @@ class Prefs(private val ctx: Context) {
         val updateChannel = stringPreferencesKey("update_channel")
         val accent = stringPreferencesKey("accent")
         val searches = stringPreferencesKey("recent_searches")      // JSON array
+        val dismissed = stringPreferencesKey("dismissed_recs")      // JSON array of song ids and shelf keys you said no to
         // playback session
         val queue = stringPreferencesKey("queue")                    // JSON array of ids
         val queueIndex = intPreferencesKey("queue_index")
         val position = longPreferencesKey("position")
         val shuffle = booleanPreferencesKey("shuffle")
         val repeat = intPreferencesKey("repeat")
+        val speed = floatPreferencesKey("speed")
         // accounts
         val token = stringPreferencesKey("token")
         val user = stringPreferencesKey("user")                      // JSON {username, admin}
