@@ -38,7 +38,7 @@ def outro8d(x):
 out = outro8d(lead_o)
 lead = out * gl[:, None] + carti * gc[:, None]
 lead *= (10 ** ((4 * np.clip((t - 107.2) / 0.5, 0, 1)) / 20))[:, None]  # outro +4 dB
-backing = outro8d(back) + echo * gc[:, None]  # backing gets the same 8D outro
+backing = back + echo * gc[:, None]
 sf.write(f"{W}/lead_layout.wav", lead, sr, subtype="FLOAT"); sf.write(f"{W}/backing_layout.wav", backing, sr, subtype="FLOAT")
 sf.write(f"{W}/mix_raw.wav", inst + backing + lead, sr, subtype="FLOAT")
 print(f"rotation every {period}s; outro vocal-to-beat {m.integrated_loudness(lead[i0:]) - m.integrated_loudness(inst[i0:]):+.1f} dB")
