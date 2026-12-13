@@ -49,7 +49,7 @@ object Discovery {
 
     private fun lastPlayed(l: LibraryState): Map<String, Long> {
         val m = HashMap<String, Long>()
-        for (h in l.history) if ((m[h.trackId] ?: 0) < h.at) m[h.trackId] = h.at
+        for (h in l.history) if ((m[h.trackId] ?: 0L) < h.at) m[h.trackId] = h.at
         return m
     }
 
@@ -59,14 +59,15 @@ object Discovery {
         val last = lastPlayed(l)
         val month = recentPlays(l, now - 30 * DAY)
 
-        // Continue Listening: albums (3+ songs) you played in the last two weeks but haven't heard all of
+        // Continue Listening: albums (3+ songs) you played in the last two weeks, heard at least two songs of,
+        // and haven't heard all of (one song from a shuffle doesn't mean you started the album)
         val heardIds = l.plays.filterValues { it > 0 }.keys + l.history.map { it.trackId }
         val resume = l.history.asSequence().filter { it.at >= now - 14 * DAY }.mapNotNull { l.byId[it.trackId]?.album }.distinct()
             .mapNotNull { l.album(it) }.filter { it.tracks.size >= 3 && "album:${it.name}" !in dismissed }
             .mapNotNull { a ->
                 val heard = a.tracks.count { it.id in heardIds }
                 val next = a.tracks.firstOrNull { it.id !in heardIds && it.available } ?: return@mapNotNull null
-                if (heard == 0) null else Resume(a, next, heard)
+                if (heard < 2) null else Resume(a, next, heard)
             }.take(8).toList()
 
         // Heavy Rotation: what you played most this month (at least twice)
@@ -77,34 +78,39 @@ object Discovery {
         val seedArtists = l.history.asSequence().filter { it.at >= now - 14 * DAY }.mapNotNull { l.byId[it.trackId] }
             .groupingBy { it.artist }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(2).toList()
         val weekPlayed = recentPlays(l, now - 7 * DAY).keys
+        val shown = HashSet<String>()   // a song suggested on one shelf isn't suggested again on the next
         val because = seedArtists.mapNotNull { a ->
             val near = l.similarArtists(a).map { it.name }.toSet()
             val genres = l.tracks.filter { it.artist == a }.mapNotNull { it.genre }.toSet()
-            val picks = l.tracks.filter { ok(it) && it.id !in weekPlayed && it.artist != a }
+            val picks = l.tracks.filter { ok(it) && it.id !in weekPlayed && it.artist != a && it.id !in shown }
                 .map { t -> t to ((if (l.artistsOf(t).any { it in near }) 3.0 else 0.0) + (if (t.genre != null && t.genre in genres) 1.5 else 0.0) +
                         (if (a in l.artistsOf(t)) 2.0 else 0.0) + affinity(l, t) * 0.3) }
                 .filter { it.second >= 1.5 }.sortedByDescending { it.second }.map { it.first }.take(12)
             if (picks.size < 3 || "because:$a" in dismissed) null
-            else SongShelf("because:$a", "Because You Listened to $a", "Artists and sounds close to $a", picks)
+            else SongShelf("because:$a", "Because You Listened to $a", "Artists and sounds close to $a", picks).also { shown += picks.map { it.id } }
         }
 
-        // Forgotten Favorites: favorites or songs you played 3+ times, not heard for 30 days
-        val forgotten = l.tracks.filter { ok(it) && (l.isLiked(it.id) || l.plays(it.id) >= 3) }
-            .filter { (last[it.id] ?: 0L) < now - 30 * DAY }
-            .filter { t -> l.isLiked(t.id) || last.containsKey(t.id) } // plays with no history at all can't be dated
+        // Forgotten Favorites: favorites (liked over a month ago) or songs you played 3+ times, not heard for 30 days.
+        // History keeps only the latest plays: a song missing from it is known to be unplayed for a month
+        // only when the history we have reaches back further than a month.
+        val likedAt = l.likes.associate { it.trackId to it.at }
+        val historyReachesBack = (l.history.minOfOrNull { it.at } ?: now) < now - 30 * DAY
+        val forgotten = l.tracks.filter { ok(it) && ((likedAt[it.id] ?: now) < now - 30 * DAY || l.plays(it.id) >= 3) }
+            .filter { t -> last[t.id]?.let { it < now - 30 * DAY } ?: historyReachesBack }
             .sortedByDescending { affinity(l, it) }.take(14)
+            .also { f -> if (f.size >= 3) shown += f.map { it.id } }
 
-        // Discover Something New: songs you have never played, nearest to your taste first
+        // Discover Something New: songs you have never played or favorited, nearest to your taste first
         val topGenres = l.tracks.filter { l.plays(it.id) > 0 || l.isLiked(it.id) }.mapNotNull { it.genre }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }.take(3).toSet()
         val lovedArtists = (l.favArtists + l.tracks.filter { l.plays(it.id) >= 2 || l.isLiked(it.id) }.map { it.artist }).toSet()
-        val fresh = l.tracks.filter { ok(it) && l.plays(it.id) == 0 && it.id !in heardIds }
+        val fresh = l.tracks.filter { ok(it) && l.plays(it.id) == 0 && it.id !in heardIds && !l.isLiked(it.id) && it.id !in shown }
         val personal = topGenres.isNotEmpty() || lovedArtists.isNotEmpty()
         val discover = fresh.map { t -> t to ((if (t.genre in topGenres) 2.0 else 0.0) + (if (l.artistsOf(t).any { it in lovedArtists }) 1.5 else 0.0) + Random(seed + t.id.hashCode()).nextDouble()) }
             .sortedByDescending { it.second }.map { it.first }.take(16)
 
-        // Albums You Might Love: albums with nothing played yet, by artists or genres you play
-        val albums = if (!personal) emptyList() else l.albums.filter { a -> a.tracks.none { l.plays(it.id) > 0 || it.id in heardIds } && "album:${a.name}" !in dismissed }
+        // Albums You Might Love: albums with nothing played or favorited yet, by artists or genres you play
+        val albums = if (!personal) emptyList() else l.albums.filter { a -> a.tracks.none { l.plays(it.id) > 0 || it.id in heardIds || l.isLiked(it.id) } && "album:${a.name}" !in dismissed }
             .map { a -> a to ((if (a.artist in lovedArtists) 2.0 else 0.0) + (if (a.tracks.any { it.genre in topGenres }) 1.0 else 0.0)) }
             .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.take(12)
 

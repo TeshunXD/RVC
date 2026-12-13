@@ -79,11 +79,7 @@ fun HomeScreen() {
     val l = lib()
     val ui by app.player.ui.collectAsState()
     val greeting = remember { when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" } }
-    val dismissed by app.graph.library.dismissed.collectAsState()
-    // worked out off the main thread; recomputed when the library, your activity or your "Not Interested" list change
-    val home by produceState(Discovery.Home(), l, dismissed) {
-        value = withContext(Dispatchers.Default) { Discovery.build(l, dismissed, System.currentTimeMillis()) }
-    }
+    val home by app.graph.library.home.collectAsState()
     fun no(key: String, what: String) { app.graph.library.dismiss(key); app.toast("Hidden: $what. Bring it back in Settings") }
     LargeTitlePage("Home", actions = { Avatar() }) {
         if (!l.loaded || l.tracks.isEmpty()) {
@@ -176,7 +172,7 @@ private fun topPicks(l: LibraryState, personal: Discovery.SongShelf?): List<Pick
             // only called "Made for You" once there's listening to base it on; before that it's an honest shuffle
             val mix = personal?.tracks ?: l.tracks.shuffled(java.util.Random(seed)).take(40)
             add(Pick(if (personal != null) "Made for You" else "Shuffle the Library", if (personal != null) "Your Mix" else "Nocturne Mix",
-                mix.take(3).map { it.artist }.distinct().joinToString(", "), mix.firstOrNull()?.artUri, mix.map { it.id }, null))
+                mix.take(3).map { it.artist }.distinct().joinToString(", "), mix.firstNotNullOfOrNull { it.artUri }, mix.map { it.id }, null))
             if (l.likes.isNotEmpty()) {
                 val f = l.likes.mapNotNull { l.byId[it.trackId] }
                 add(Pick("Your Favorites", "Favorite Songs", plural(f.size, "song"), null, f.map { it.id }, { app.go("favorites") }, starred = true))
@@ -556,6 +552,7 @@ fun SearchScreen() {
         delay(120)
         value = withContext(Dispatchers.Default) { Search.run(l, needle) }
     }
+    val settled = res.query == needle  // results on screen are for what's typed now
     val songs = res.songs; val artists = res.artists; val albums = res.albums; val playlists = res.playlists
 
     LargeTitlePage("Search", actions = { Avatar() }) {
@@ -594,6 +591,7 @@ fun SearchScreen() {
         item {
             SegmentedControl(listOf("Top Results", "Songs", "Artists", "Albums"), scope) { scope = it }
         }
+        if (!settled && res.isEmpty) return@LargeTitlePage   // first results still coming: no "No Results" flash
         if (res.isEmpty) {
             item { EmptyState(Icons.Rounded.SearchOff, "No Results", "Try a new search.") }
             return@LargeTitlePage

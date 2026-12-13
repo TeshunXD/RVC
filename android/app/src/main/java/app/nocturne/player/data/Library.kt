@@ -124,6 +124,15 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
         val keep = (dismissed.value - key).toList().takeLast(499) + key
         prefs.set(Prefs.K.dismissed, JSONArray(keep).toString())
     }
+    /** Home's suggestion shelves, kept up to date in the background (so Home opens with them in place)
+     *  and worked out off the main thread; a burst of changes, like a folder scan, is handled once. */
+    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val home: StateFlow<Discovery.Home> = combine(state, dismissed) { l, d -> l to d }
+        .debounce(150)
+        .mapLatest { (l, d) -> Discovery.build(l, d, System.currentTimeMillis()) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(scope, SharingStarted.Eagerly, Discovery.Home())
+
     fun undismiss(key: String) = scope.launch { prefs.set(Prefs.K.dismissed, JSONArray((dismissed.value - key).toList()).toString()) }
     fun resetDismissed() = scope.launch { prefs.set(Prefs.K.dismissed, "[]") }
 

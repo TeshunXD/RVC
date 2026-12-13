@@ -21,6 +21,7 @@ import androidx.media3.session.MediaSessionService
 import app.nocturne.player.MainActivity
 import app.nocturne.player.NocturneApp
 import app.nocturne.player.R
+import app.nocturne.player.data.Discovery
 import app.nocturne.player.data.Prefs
 import app.nocturne.player.data.TrackEntity
 import com.google.common.util.concurrent.ListenableFuture
@@ -112,7 +113,9 @@ class PlaybackService : MediaSessionService() {
         val lib = g.library.state.value
         val t = lib.byId[cur.mediaId] ?: return@launch
         val queued = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
-        val ids = Autoplay.suggest(t, lib.tracks, queued, lib::plays)
+        // nothing you said "Not Interested" to, and nothing you keep skipping
+        val pool = lib.tracks.filter { !Discovery.skipsMuch(lib, it.id) }
+        val ids = Autoplay.suggest(t, pool, queued + g.library.dismissed.value, lib::plays)
         if (ids.isNotEmpty()) player.addMediaItems(resolve(ids))
     }
 
@@ -169,6 +172,7 @@ class PlaybackService : MediaSessionService() {
                 if (losslessChanged) swapSources()
             }
         }
+        scope.launch { g.prefs.get(Prefs.K.speed, 1f).takeIf { it != 1f }?.let { player.setPlaybackSpeed(it) } }  // the speed you chose last
         scope.launch { restore()?.let { (items, idx, pos) -> if (player.mediaItemCount == 0) { player.setMediaItems(items, idx, pos); player.prepare() } } }
         scope.launch { while (isActive) { delay(1000); tick() } }
     }
@@ -201,7 +205,6 @@ class PlaybackService : MediaSessionService() {
         val idx = items.indexOfFirst { it.mediaId == wanted }.coerceAtLeast(0)
         player.shuffleModeEnabled = p[Prefs.K.shuffle] ?: false
         player.repeatMode = p[Prefs.K.repeat] ?: Player.REPEAT_MODE_OFF
-        player.setPlaybackSpeed(p[Prefs.K.speed] ?: 1f)
         return Triple(items, idx, p[Prefs.K.position] ?: 0L)
     }
 
@@ -209,7 +212,9 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             val prev = heardId
-            when (Signals.classify(reason, prev, item?.mediaId, heardMs, heardDuration, countedFor == prev)) {
+            // after Previous, the song you left is the next one again
+            val wentBack = player.nextMediaItemIndex.let { it != C.INDEX_UNSET && player.getMediaItemAt(it).mediaId == prev }
+            when (Signals.classify(reason, prev, item?.mediaId, heardMs, heardDuration, countedFor == prev, wentBack)) {
                 Signals.Kind.SKIP -> prev?.let { scope.launch { g.library.countSkip(it) } }
                 Signals.Kind.COMPLETE -> prev?.let { scope.launch { g.library.countComplete(it) } }
                 Signals.Kind.REPLAY -> prev?.let { scope.launch { g.library.countComplete(it); g.library.countReplay(it) } }

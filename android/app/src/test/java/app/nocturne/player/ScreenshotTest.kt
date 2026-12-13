@@ -40,13 +40,31 @@ abstract class ScreenshotBase(private val size: String) {
         org.junit.Assume.assumeTrue("run with -Pscreenshots", System.getProperty("nocturne.screenshots") == "true")
         val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
         rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 }
+        // some listening, so Home's suggestions have something real to go on
+        val day = 86_400_000L; val now = System.currentTimeMillis()
+        val big = g.library.state.value.albums.maxBy { it.tracks.size }.tracks
+        kotlinx.coroutines.runBlocking {
+            big.take(4).forEachIndexed { i, t ->
+                repeat(if (i < 2) 3 else 2) { k -> g.db.activity().addHistory(listOf(app.nocturne.player.data.HistoryEntity(trackId = t.id, at = now - (k + 1) * day))); g.db.activity().countPlay(t.id) }
+            }
+            val others = g.library.state.value.tracks.filter { it.album != big.first().album }
+            others.take(3).forEach { g.db.activity().like(app.nocturne.player.data.LikeEntity(it.id, now - 60 * day)) }
+            g.db.activity().addHistory(listOf(app.nocturne.player.data.HistoryEntity(trackId = big.last().id, at = now - 45 * day)))
+        }
+        rule.waitUntil(20_000) { g.library.home.value.heavyRotation != null }
         rule.waitForIdle()
         shot("01-home")
+        val home = rule.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+        g.library.home.value.because.firstOrNull()?.let { home.performScrollToNode(hasText(it.title)); shot("01b-home-because") }
+        g.library.home.value.discover?.let { home.performScrollToNode(hasText(it.title)); shot("01c-home-discover") }
+        g.library.home.value.forgotten?.let { home.performScrollToNode(hasText(it.title)); shot("01d-home-forgotten") }
 
         rule.onNodeWithText("New").performClick(); shot("02-new")
         rule.onNodeWithText("Radio").performClick(); shot("03-radio")
         rule.onNodeWithText("Library").performClick(); shot("04-library")
         rule.onNodeWithContentDescription("Search").performClick(); shot("05-search")
+        rule.onNode(hasSetTextAction()).performTextInput("huricane"); shot("05b-search-typo")
+        rule.onNode(hasSetTextAction()).performTextClearance()
 
         rule.onNodeWithText("Library").performClick()
         rule.onNodeWithText("Albums").performClick(); shot("06-albums")

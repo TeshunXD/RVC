@@ -19,6 +19,7 @@ object Search {
     }
 
     data class Results(
+        val query: String = "",
         val songs: List<TrackEntity> = emptyList(),
         val artists: List<Artist> = emptyList(),
         val albums: List<Album> = emptyList(),
@@ -92,7 +93,7 @@ object Search {
     }
 
     fun run(l: LibraryState, query: String, now: Long = System.currentTimeMillis()): Results {
-        if (norm(query).isEmpty()) return Results()
+        if (norm(query).isEmpty()) return Results(query)
         val recent = l.history.asSequence().filter { it.at > now - 30 * Discovery.DAY }.map { it.trackId }.toSet()
 
         // songs: title counts most, then artist/featuring/album, then genre; lyrics only for longer queries, exact words
@@ -121,6 +122,6 @@ object Search {
         val nq = norm(query)
         val suggestions = (artists.map { Kind.Artist to it.name } + albums.map { Kind.Album to it.name } + songs.map { Kind.Song to it.title })
             .filter { norm(it.second).startsWith(nq) && norm(it.second) != nq }.distinctBy { norm(it.second) }.take(4)
-        return Results(songs, artists, albums, playlists, genres, alsoIn, suggestions)
+        return Results(query, songs, artists, albums, playlists, genres, alsoIn, suggestions)
     }
 }
