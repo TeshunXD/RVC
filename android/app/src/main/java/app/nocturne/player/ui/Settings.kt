@@ -29,6 +29,8 @@ import app.nocturne.player.BuildConfig
 import app.nocturne.player.data.Account
 import app.nocturne.player.data.LocalMusic
 import app.nocturne.player.data.Prefs
+import app.nocturne.player.playback.SongCacheEvictor
+import kotlinx.coroutines.delay
 import app.nocturne.player.update.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,7 +57,12 @@ fun SettingsScreen() {
     var confirm by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf<String?>(null) }
     var cacheBytes by remember { mutableLongStateOf(0) }
-    LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { dirSize(File(ctx.cacheDir, "songs")) } }
+    val cacheLimit by g.prefs.flow(Prefs.K.cacheLimitMb, SongCacheEvictor.DEFAULT_MB).collectAsState(SongCacheEvictor.DEFAULT_MB)
+    var lowStorage by remember { mutableStateOf(false) }
+    LaunchedEffect(cacheLimit) {
+        cacheBytes = withContext(Dispatchers.IO) { dirSize(File(ctx.cacheDir, "songs")) }
+        lowStorage = g.cacheEvictor.effectiveLimit() < cacheLimit * SongCacheEvictor.MB
+    }
 
     val audioPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) app.scope.launch {
@@ -101,8 +108,22 @@ fun SettingsScreen() {
         item { Toggle("Lossless audio", "Play FLAC when a song has it. Uses more data.", lossless) { v -> app.scope.launch { g.prefs.set(Prefs.K.lossless, v) } } }
         item { Toggle("Sound Check", "Play every song at the same loudness.", soundCheck) { v -> app.scope.launch { g.prefs.set(Prefs.K.soundCheck, v) } } }
         item {
-            Setting("Song cache", "${mb(cacheBytes)} of songs you've played are kept for offline listening (up to 400 MB).") {
+            Setting("Song cache", "${mb(cacheBytes)} of songs you've played are kept for offline listening. Oldest are removed first; music on your phone is never touched.") {
                 TextButton(onClick = { confirm = "cache" }) { Text("Clear") }
+            }
+        }
+        item {
+            Setting("Cache size", if (lowStorage) "Your phone is low on storage, so Nocturne keeps less than this for now." else null) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { open = true }) { Text(if (cacheLimit >= 1000) "${cacheLimit / 1000} GB" else "$cacheLimit MB") }
+                    DropdownMenu(open, { open = false }, containerColor = N.elev2) {
+                        SongCacheEvictor.CHOICES.forEach { c ->
+                            DropdownMenuItem(text = { Text(if (c >= 1000) "${c / 1000} GB" else "$c MB", color = if (c == cacheLimit) LocalAccent.current else N.text) },
+                                onClick = { open = false; app.scope.launch { g.prefs.set(Prefs.K.cacheLimitMb, c); delay(300); cacheBytes = withContext(Dispatchers.IO) { dirSize(File(ctx.cacheDir, "songs")) } } })
+                        }
+                    }
+                }
             }
         }
 

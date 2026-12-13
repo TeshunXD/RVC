@@ -7,9 +7,10 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import app.nocturne.player.data.*
+import app.nocturne.player.playback.SongCacheEvictor
+import kotlinx.coroutines.flow.first
 import app.nocturne.player.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,25 @@ class Graph(val app: Application) {
     val local = LocalMusic(app, db)
     val account = Account(app, prefs, library, catalog, scope)
     val updates = UpdateManager(app, prefs, scope)
-    /** Songs you've streamed stay on the phone (up to 400 MB) and play again without a connection. */
-    val mediaCache by lazy {
-        SimpleCache(File(app.cacheDir, "songs"), LeastRecentlyUsedCacheEvictor(400L * 1024 * 1024), StandaloneDatabaseProvider(app))
+    /** Songs you've streamed stay on the phone (up to the size chosen in Settings) and play again without a connection. */
+    val cacheEvictor = SongCacheEvictor(SongCacheEvictor.DEFAULT_MB * SongCacheEvictor.MB, File(app.cacheDir, "songs"))
+    val mediaCache by lazy { SimpleCache(File(app.cacheDir, "songs"), cacheEvictor, StandaloneDatabaseProvider(app)) }
+
+    /** Follow the limit chosen in Settings; shrink right away when it gets smaller. */
+    private fun watchCacheLimit() = scope.launch(Dispatchers.IO) {
+        prefs.flow(Prefs.K.cacheLimitMb, SongCacheEvictor.DEFAULT_MB).collect { mb ->
+            cacheEvictor.limitBytes = mb * SongCacheEvictor.MB
+            cacheEvictor.active = true
+            runCatching { cacheEvictor.trim(mediaCache) }
+        }
+    }
+
+    /** Drop cached copies that can never play again (older mixes, removed songs, the unused format). */
+    suspend fun cleanCache(): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val lossless = prefs.get(Prefs.K.lossless, true)
+        val tracks = db.tracks().all().first()
+        val wanted = tracks.flatMap { t -> listOfNotNull(if (lossless && t.losslessUri != null) t.losslessUri else t.uri) }.filter { it.startsWith("http") }.toSet()
+        if (wanted.isEmpty()) 0L else SongCacheEvictor.removeStale(mediaCache, wanted, cacheEvictor.protectedKey)
     }
     /** Short messages for the screen ("Couldn't play …"). */
     val lastError = MutableStateFlow<String?>(null)
@@ -39,10 +56,12 @@ class Graph(val app: Application) {
 
     /** Startup: last catalog first (instant + offline), then the old app's data, then the network. */
     fun start() = scope.launch {
+        watchCacheLimit()
         catalog.loadCached()
         ready.value = true
         runCatching { LegacyMigration(app, prefs, library, db).runIfNeeded() }
         catalog.refresh()
+        runCatching { cleanCache() }
         account.refreshOverrides()
         runCatching { account.sync() }
         if (prefs.get(Prefs.K.deviceMusic, false) && local.hasAudioPermission()) runCatching { local.scanDevice() }

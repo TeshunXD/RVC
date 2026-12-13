@@ -145,7 +145,10 @@ class PlaybackService : MediaSessionService() {
 
     // ---------------------------------------------------------------- player events
     private val listener = object : Player.Listener {
-        override fun onMediaItemTransition(item: MediaItem?, reason: Int) { applyGain(); countedFor = null; saveSession() }
+        override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+            applyGain(); countedFor = null; saveSession()
+            g.cacheEvictor.protectedKey = item?.localConfiguration?.uri?.toString()
+        }
         override fun onIsPlayingChanged(isPlaying: Boolean) { saveSession() }
         override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession() }
         override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession() }

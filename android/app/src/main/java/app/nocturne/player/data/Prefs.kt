@@ -14,6 +14,7 @@ class Prefs(private val ctx: Context) {
     object K {
         val lossless = booleanPreferencesKey("lossless")
         val soundCheck = booleanPreferencesKey("sound_check")
+        val cacheLimitMb = intPreferencesKey("cache_limit_mb")
         val deviceMusic = booleanPreferencesKey("device_music")
         val autoUpdate = booleanPreferencesKey("auto_update")
         val updateChannel = stringPreferencesKey("update_channel")
