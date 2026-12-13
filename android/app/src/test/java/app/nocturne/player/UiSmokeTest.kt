@@ -9,7 +9,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 class TestApp : NocturneApp() {
     override fun onCreate() { app.nocturne.player.playback.PlayerConnection.connect = false; WorkManagerTestInitHelper.initializeTestWorkManager(this); super.onCreate() }
@@ -18,7 +17,6 @@ class TestApp : NocturneApp() {
 /** Launches the real app (real catalog from the network, real database) and walks through the main screens. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UiSmokeTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
