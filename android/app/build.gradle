@@ -130,14 +130,16 @@ dependencies {
 
 // Robolectric's own downloader is flaky on CI runners; fetch its Android SDK jar through Gradle instead
 // (same repositories and cache as everything else) and run Robolectric offline against it.
-configurations { robolectricSdk }
+// Two versions of one module: each needs its own configuration, or Gradle keeps only the newest.
+configurations { robolectricSdk34; robolectricSdk35 }
 dependencies {
-    robolectricSdk "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7"  // tests run on API 34
-    robolectricSdk "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"  // compileSdk 35 resources
+    robolectricSdk34 "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7"  // tests run on API 34
+    robolectricSdk35 "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"  // compileSdk 35 resources
 }
 def robolectricDir = layout.buildDirectory.dir("robolectric-sdk")
 tasks.register("robolectricSdk", Copy) {
-    from configurations.robolectricSdk
+    from configurations.robolectricSdk34
+    from configurations.robolectricSdk35
     into robolectricDir
 }
 tasks.withType(Test).configureEach {
@@ -150,5 +152,8 @@ tasks.withType(Test).configureEach {
     testLogging { events "failed" }
     // screenshot tests render the whole app and are slow; run them with -Pscreenshots
     systemProperty "nocturne.screenshots", project.hasProperty("screenshots") ? "true" : "false"
+    // Robolectric loads native graphics before the test can skip itself, and that can abort the JVM:
+    // leave the screenshot classes out entirely unless they were asked for
+    if (!project.hasProperty("screenshots")) filter { excludeTestsMatching "*.Screenshot*" }
 }
 
