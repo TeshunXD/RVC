@@ -8,3 +8,4 @@ Original lead (cleaned): 0:00-0:14, 0:16.4-0:17.0, 0:18.3-0:18.7, 0:25.2-0:27.3,
 
 Lead sections use the untouched original lead (echo/reverb kept, no EQ/compression), +1.5 dB. Removed echo is added to backing only under Carti sections.
 Fix: Carti-to-lead switch moved from 1:19.9 to 1:19.70 (breath gap; 1:19.9 was mid-note and cracked), 60 ms equal-power crossfade.
+All Carti/lead switches now 120 ms equal-power crossfades (scripts/wid_layout.py).
