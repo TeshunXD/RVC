@@ -43,7 +43,8 @@ def main():
             rel = t.get(key)
             if not rel:
                 continue
-            src = (ROOT / "player" / rel).resolve()
+            path, _, ver = rel.partition("?")
+            src = (ROOT / "player" / path).resolve()
             if not src.exists():
                 sys.exit(f"missing: {src}")
             if key == "src" and src.stat().st_size <= LIMIT:
@@ -51,7 +52,7 @@ def main():
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dest)
             else:
-                t[key] = SOURCE + urllib.parse.quote(src.relative_to(ROOT).as_posix())
+                t[key] = SOURCE + urllib.parse.quote(src.relative_to(ROOT).as_posix()) + ("?" + ver if ver else "")
     (player / "library.json").write_text(json.dumps(lib))
 
     # The site's front door opens the player.

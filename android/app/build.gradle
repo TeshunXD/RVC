@@ -123,7 +123,11 @@ if (!musicSource.endsWith("/")) musicSource += "/"
                 // Point every song at GitHub, and tell the app where the live song list is,
                 // so songs pushed later show up without a new APK. This copy is the offline fallback.
                 def base = new URI(musicSource + "player/library.json")
-                def abs = { String rel -> rel ? base.resolve(new URI(null, null, rel, null)).toString() : null }
+                def abs = { String rel ->
+                    if (!rel) return null
+                    def parts = rel.split("\\?", 2)
+                    base.resolve(new URI(null, null, parts[0], null)).toString() + (parts.length > 1 ? "?" + parts[1] : "")
+                }
                 lib.tracks.each { it.src = abs(it.src); it.lossless = abs(it.lossless) }
                 lib.remote = base.toString()
             }

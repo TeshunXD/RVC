@@ -3128,11 +3128,13 @@ engine.addEventListener("nearend", () => {
 engine.addEventListener("error", (e) => {
   const t = curTrack();
   if (t && engine.isLossless(t)) {
-    toast("Couldn't play the lossless file — falling back to MP3");
-    engine.setLossless(false);
-    S.settings.lossless = false;
-    save();
-    engine.play();
+    // only this song falls back; lossless stays on for everything else
+    const at = engine.currentTime;
+    engine.noFlac.add(t.id);
+    if (engine.native) engine.load(t, { autoplay: true, startAt: at });
+    else { engine.reloadSource(); engine.play(); }
+    toast("This song's lossless file wouldn't play here, so it's playing the MP3");
+    refreshAll();
   } else toast("Couldn't play this song");
 });
 let lastSessionSave = 0;
@@ -3527,39 +3529,63 @@ const isRemote = (t) => { try { return new URL(t.src, location.href).origin !== 
 const isDownloaded = (id) => S.downloads.includes(id);
 let downloading = false;
 
+const unversioned = (url) => url.split("?")[0];
+
+/** Downloads whose song file has changed since (its address carries a new version): remove the
+ *  old copy and fetch the new one in the background. */
+function refreshStaleDownloads(stale) {
+  if (!stale.length) return;
+  S.downloads = S.downloads.filter((id) => !stale.includes(id));
+  save();
+  if (navigator.onLine) setTimeout(() => downloadIds(stale, stale.length > 1 ? "Updated songs" : "Updated song"), 4000);
+}
+
 async function hydrateDownloads() {
   if (engine.native) return hydrateNativeDownloads();
   if (!("caches" in window) || !S.downloads.length) return;
+  const stale = [];
   try {
     const cache = await caches.open(AUDIO_CACHE);
     for (const id of S.downloads) {
       const t = byId.get(id);
       if (!t) continue;
+      let found = false;
       for (const url of [t.src, t.lossless].filter(Boolean)) {
         const res = await cache.match(url);
-        if (res) engine.offline.set(url, URL.createObjectURL(await res.blob()));
+        if (res) { engine.offline.set(url, URL.createObjectURL(await res.blob())); found = true; }
+        else await cache.delete(unversioned(url)).catch(() => {});
+        // older copies of this song (other versions) are no longer needed
+        for (const k of await cache.keys(unversioned(url), { ignoreSearch: true })) if (k.url !== new URL(url, location.href).href) await cache.delete(k);
       }
+      if (!found && isRemote(t)) stale.push(id);
     }
   } catch { /* storage unavailable */ }
+  refreshStaleDownloads(stale);
 }
 
 /** Native playback reads downloads from the app's own store; move any older browser-cache copies there. */
 async function hydrateNativeDownloads() {
   if (!S.downloads.length) return;
   const cache = "caches" in window ? await caches.open(AUDIO_CACHE).catch(() => null) : null;
+  const stale = [];
   for (const id of S.downloads) {
     const t = byId.get(id);
     if (!t) continue;
+    let found = false;
     for (const url of [t.src, t.lossless].filter(Boolean)) {
-      if (engine.hasDownload(url)) { engine.offline.set(url, true); continue; }
+      if (engine.hasDownload(url)) { engine.offline.set(url, true); found = true; continue; }
+      engine.removeDownload(unversioned(url)); // a copy saved before songs had versions
       try {
         const res = await cache?.match(url);
         if (!res) continue;
         await engine.saveDownload(url, await res.blob());
         await cache.delete(url);
+        found = true;
       } catch { /* keep the old copy; try again next launch */ }
     }
+    if (!found && isRemote(t)) stale.push(id);
   }
+  refreshStaleDownloads(stale);
 }
 
 async function downloadIds(ids, label) {

@@ -7,6 +7,7 @@ whether a lossless FLAC copy exists, and the date the file was added in git.
 
 Run from anywhere:  python3 player/build_library.py
 """
+import hashlib
 import json
 import re
 import struct
@@ -128,6 +129,16 @@ def added(path):
     return lines[-1] if lines else None
 
 
+def version(path):
+    """First 10 hex of the file's MD5: changes whenever the file does, so players and caches
+    (the app's song cache, browsers) never mix an old copy with a new one."""
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()[:10]
+
+
 def main():
     tracks = []
     for mp3 in sorted(MUSIC.rglob("*.mp3")):
@@ -145,8 +156,8 @@ def main():
             "album": album,
             "single": not tags.get("album"),
             "duration": round(dur, 2),
-            "src": "../" + str(mp3.relative_to(ROOT)),
-            "lossless": "../" + str(flac.relative_to(ROOT)) if flac.exists() else None,
+            "src": "../" + str(mp3.relative_to(ROOT)) + "?v=" + version(mp3),
+            "lossless": "../" + str(flac.relative_to(ROOT)) + "?v=" + version(flac) if flac.exists() else None,
             "lufs": loudness(mp3),
             "peaks": peaks(mp3),
             "added": added(mp3),

@@ -34,6 +34,7 @@ export class NativeEngine extends EventTarget {
     this._up = null;     // the song the phone will play next
     this._upKey = "";
     this._st = { playing: false, buffering: false, pos: 0, dur: 0, buf: 0, at: performance.now(), speed: 1 };
+    this.noFlac = new Set(); // songs whose FLAC failed here: they play the MP3, the setting stays on
     this._v = { volume: 0.8, muted: false, speed: 1, soundCheck: true, lossless: true, eqEnabled: false, eqGains: new Array(10).fill(0), crossfadeSeconds: 0, pitch: 0, reverb: 0 };
     for (const k of SETTINGS) {
       Object.defineProperty(this, k, {
@@ -134,7 +135,7 @@ export class NativeEngine extends EventTarget {
 
   // ------------------------------------------------------------------ sources
 
-  isLossless(track) { return !!(track && this.lossless && track.lossless && this.caps.flac); }
+  isLossless(track) { return !!(track && this.lossless && track.lossless && !this.noFlac.has(track.id) && this.caps.flac); }
 
   _remoteUrl(track) {
     return new URL(this.isLossless(track) ? track.lossless : track.src, location.href).href;

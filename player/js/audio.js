@@ -44,6 +44,7 @@ export class Engine extends EventTarget {
     this.speed = 1;
     this.soundCheck = true;
     this.lossless = true;
+    this.noFlac = new Set(); // songs whose FLAC failed here: they play the MP3, the setting stays on
     this.eqEnabled = false;
     this.eqGains = EQ_PRESETS.Flat.slice();
     this.crossfading = false;
@@ -144,7 +145,7 @@ export class Engine extends EventTarget {
 
   srcFor(track) {
     const canFlac = !!this.deck.el.canPlayType("audio/flac");
-    const url = this.lossless && track.lossless && canFlac ? track.lossless : track.src;
+    const url = this.lossless && track.lossless && canFlac && !this.noFlac.has(track.id) ? track.lossless : track.src;
     return this.offline.get(url) || this.offline.get(track.src) || url;
   }
 
@@ -181,7 +182,7 @@ export class Engine extends EventTarget {
   setReverb(r) { this.reverb = Math.max(0, Math.min(1, r)); this._applyReverb(); }
 
   isLossless(track) {
-    return !!(track && this.lossless && track.lossless && this.deck.el.canPlayType("audio/flac"));
+    return !!(track && this.lossless && track.lossless && !this.noFlac.has(track.id) && this.deck.el.canPlayType("audio/flac"));
   }
 
   _applyLevel(d) {
