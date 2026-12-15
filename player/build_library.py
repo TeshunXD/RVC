@@ -24,8 +24,8 @@ BINS = 160
 # The site's address, so the Android app (served from 127.0.0.1) can reach the account API.
 API = "https://nocturne.teshunellison9.workers.dev"
 
-# Artists taken off the site (their files stay in Music/). Songs come back under a new artist name.
-RETIRED_ARTISTS = {"teshun"}
+# Folders taken off the site (their files stay in Music/): teshun's old singles.
+RETIRED_FOLDERS = {"teshun"}
 
 def probe(path):
     out = subprocess.run(
@@ -146,7 +146,7 @@ def main():
     tracks = []
     for mp3 in sorted(MUSIC.rglob("*.mp3")):
         dur, tags = probe(mp3)
-        if tags.get("artist", "").strip().lower() in RETIRED_ARTISTS:
+        if mp3.parent.name.lower() in RETIRED_FOLDERS:
             continue
         flac = mp3.with_suffix(".flac")
         title = tags.get("title", mp3.stem)
