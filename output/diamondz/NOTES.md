@@ -1,5 +1,5 @@
 # Diamondz (feat. Misfortune)
-Source: Guny - Diamondz ft. Misfortune (Prod. Dreamz). Model: Weeknd (HUTWEEKNDV2, 200e).
+Source: Guny - Diamondz ft. Misfortune (Prod. Dreamz). Model: Weeknd (v1-weeknd, 370e).
 
 | Time | Vocal |
 |---|---|
