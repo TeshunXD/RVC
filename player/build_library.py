@@ -26,6 +26,11 @@ API = "https://nocturne.teshunellison9.workers.dev"
 
 # Folders taken off the site (their files stay in Music/): teshun's old singles.
 RETIRED_FOLDERS = {"teshun"}
+# Single songs kept private (files stay in Music/): Halftone shows only Diamondz for now.
+PRIVATE_SONGS = {"Halftone/" + n for n in (
+    "Deja Vu (feat. Saint Nyk)", "Leave Me B (feat. Pekoliaego)", "Hit Me Back (feat. CHOZ1N)",
+    "What I Done x Breathe (feat. Pekoliaego)", "Weed", "Bliss (feat. Saint Nyk)",
+    "Let's Go (feat. Slicer, Gage)", "Hertz (feat. Gage, Saint Nyk)", "Hurricane Katrina")}
 
 def probe(path):
     out = subprocess.run(
@@ -146,7 +151,7 @@ def main():
     tracks = []
     for mp3 in sorted(MUSIC.rglob("*.mp3")):
         dur, tags = probe(mp3)
-        if mp3.parent.name.lower() in RETIRED_FOLDERS:
+        if mp3.parent.name.lower() in RETIRED_FOLDERS or f"{mp3.parent.name}/{mp3.stem}" in PRIVATE_SONGS:
             continue
         flac = mp3.with_suffix(".flac")
         title = tags.get("title", mp3.stem)
