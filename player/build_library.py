@@ -24,10 +24,10 @@ BINS = 160
 # The site's address, so the Android app (served from 127.0.0.1) can reach the account API.
 API = "https://nocturne.teshunellison9.workers.dev"
 
-# Folders taken off the site (their files stay in Music/): teshun's old singles.
-RETIRED_FOLDERS = {"teshun"}
-# Single songs kept private (files stay in Music/): Halftone shows only Diamondz for now.
-PRIVATE_SONGS = {"Halftone/" + n for n in (
+RETIRED_FOLDERS = set()
+# Songs kept private (files stay in Music/): teshun's old singles, and Halftone's old tracks.
+PRIVATE_SONGS = {"teshun/" + n for n in (
+    "Ain't Playing", "Breathe (feat. Pekoliaego)", "Time (feat. Endri)", "What I Done (feat. Pekoliaego)")} | {"Halftone/" + n for n in (
     "Deja Vu (feat. Saint Nyk)", "Leave Me B (feat. Pekoliaego)", "Hit Me Back (feat. CHOZ1N)",
     "What I Done x Breathe (feat. Pekoliaego)", "Weed", "Bliss (feat. Saint Nyk)",
     "Let's Go (feat. Slicer, Gage)", "Hertz (feat. Gage, Saint Nyk)", "Hurricane Katrina")}
