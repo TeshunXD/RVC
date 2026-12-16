@@ -159,7 +159,8 @@ def main():
         feat = re.search(r"\(feat\. ([^)]+)\)", title)
         tracks.append({
             "id": re.sub(r"[^a-z0-9]+", "-", f"{album}-{title}".lower()).strip("-"),
-            "title": title,
+            # the artist line already names featured artists, so the title drops "(feat. …)"
+            "title": re.sub(r"\s*\(feat\. [^)]+\)", "", title),
             "name": re.sub(r"\s*\(feat\. [^)]+\)", "", title),
             "artist": tags.get("artist", "Unknown artist"),
             "featuring": featuring(feat.group(1)) if feat else None,
