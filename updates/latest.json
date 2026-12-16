@@ -1,0 +1,11 @@
+{
+ "versionName": "3.0.1",
+ "versionCode": 30001,
+ "url": "releases/nocturne-3.0.1.apk",
+ "size": 3992631,
+ "sha256": "a88ceb249427b58e6e4f5bf12c8e1af9d375481e191af8a8bd501fa50e0398e6",
+ "notes": "- Playing Next: swipe a song left to remove it, with Undo\n- Hold any song in Playing Next to move it; the phone ticks as it passes other songs\n- Clear button empties Playing Next, with Undo\n- Smarter Home suggestions and search (3.0)",
+ "minSdk": 24,
+ "channel": "stable",
+ "published": "2026-12-16T13:18:25Z"
+}

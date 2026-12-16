@@ -37,6 +37,10 @@ def main():
         if (ROOT / "player" / extra).exists():
             shutil.copytree(ROOT / "player" / extra, player / extra)
 
+    # Android app updates that ship with the site (served by worker/updates.js when R2 has none)
+    if (ROOT / "updates").exists():
+        shutil.copytree(ROOT / "updates", OUT / "updates")
+
     lib = json.loads((ROOT / "player" / "library.json").read_text())
     for t in lib["tracks"]:
         for key in ("src", "lossless"):
