@@ -177,6 +177,12 @@ def main():
             "track": track_no(tags),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
+    # a featured name written in other letter case ("slicer") is the same artist as "Slicer"
+    known = {t["artist"].lower(): t["artist"] for t in tracks}
+    known.update({p.lower(): p for p in artist_photos()})
+    for t in tracks:
+        if t["featuring"]:
+            t["featuring"] = ", ".join(known.get(n.lower(), n) for n in t["featuring"].split(", "))
     # numbered tracks first, in order, within each album; the rest keep file-name order
     tracks.sort(key=lambda t: (t["src"].rsplit("/", 1)[0], t["album"], t["track"] is None, t["track"] or 0))
     OUT.write_text(json.dumps({"api": API, "tracks": tracks, "artists": artist_photos(), "albums": artist_photos("albums")}, indent=1))
