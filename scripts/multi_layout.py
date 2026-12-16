@@ -35,6 +35,7 @@ END = n / sr
 t = np.arange(n) / sr
 import os
 xf = float(os.environ.get("XF", "0.12"))
+PUSH = float(os.environ.get("PUSH", "0"))  # extra dB on converted voices above the level match
 
 
 def win(a, b):
@@ -54,7 +55,7 @@ for a, b, nm in secs:
     v = voices[nm]
     i, j = int(a * sr), int(b * sr)
     lo, lv = m.integrated_loudness(o[i:j]), m.integrated_loudness(v[i:j])
-    g = 0.0 if not (np.isfinite(lo) and np.isfinite(lv)) else lo - lv  # match the original singer here
+    g = 0.0 if not (np.isfinite(lo) and np.isfinite(lv)) else lo - lv + PUSH  # match the original singer here (+ optional push)
     lead += v * 10 ** (g / 20) * w[:, None]
     conv_mask += w
     print(f"{nm:7} {a:6.1f}-{b:6.1f}: gain {g:+.1f} dB to match original singer")
