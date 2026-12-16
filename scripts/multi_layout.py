@@ -67,4 +67,5 @@ sf.write(f"{W}/mix_raw.wav", inst + backing + lead, sr, subtype="FLOAT")
 V = lambda x, a, b: m.integrated_loudness(x[int(a * sr):int(b * sr)]) - m.integrated_loudness(inst[int(a * sr):int(b * sr)])
 for a, b, nm in secs:
     b = END if b is None else min(b, END)
+    if b - a < 0.5: continue  # too short to measure
     print(f"check {nm:7} {a:6.1f}-{b:6.1f}: original {V(o, a, b):+.1f}, now {V(lead, a, b):+.1f} dB vs beat")
