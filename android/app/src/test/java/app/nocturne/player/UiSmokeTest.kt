@@ -31,8 +31,10 @@ class UiSmokeTest {
         val album = g.library.state.value.albums.map { it.name }.first { rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
 
         rule.onNodeWithContentDescription("Search").performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("Hurricane")
-        rule.waitUntilAtLeastOneExists(hasText("Hurricane Katrina"), 5000)
+        // search for a song that's in today's catalog
+        val song = g.library.state.value.tracks.maxBy { it.title.length }.title
+        rule.onNode(hasSetTextAction()).performTextInput(song.take(6))
+        rule.waitUntilAtLeastOneExists(hasText(song), 5000)
 
         rule.onNodeWithText("Library").performClick()
         rule.onAllNodesWithText("Library").onFirst().assertExists()

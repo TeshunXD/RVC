@@ -68,6 +68,10 @@ class AppState(val graph: Graph, val player: PlayerConnection, val nav: NavHostC
     fun genre(name: String) = go("genre/${Uri.encode(name)}")
     fun back() { if (!nav.popBackStack()) go("home") }
     fun toast(msg: String) = scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) }
+    fun toastUndo(msg: String, undo: () -> Unit) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        if (snackbar.showSnackbar(msg, "Undo") == androidx.compose.material3.SnackbarResult.ActionPerformed) undo()
+    }
 }
 
 data class TrackMenuRequest(val track: TrackEntity, val playlistId: String? = null, val index: Int = -1, val suggested: Boolean = false)

@@ -103,6 +103,10 @@ class PlayerConnection(ctx: Context, private val scope: CoroutineScope) {
     fun playNext(ids: List<String>) = controller?.let { c -> if (c.mediaItemCount == 0) play(ids) else c.addMediaItems(c.currentMediaItemIndex + 1, items(ids)) }
     fun addToQueue(ids: List<String>) = controller?.let { c -> if (c.mediaItemCount == 0) play(ids) else c.addMediaItems(items(ids)) }
     fun removeAt(index: Int) = controller?.removeMediaItem(index)
+    /** Puts songs back where they were (undo after a remove or a clear); [at] pairs are (queue index, song id). */
+    fun restore(at: List<Pair<Int, String>>) = controller?.let { c ->
+        for ((i, id) in at.sortedBy { it.first }) c.addMediaItems(i.coerceIn(0, c.mediaItemCount), items(listOf(id)))
+    }
     fun move(from: Int, to: Int) = controller?.moveMediaItem(from, to)
     fun setSpeed(speed: Float) = controller?.setPlaybackSpeed(speed)
 

@@ -4,6 +4,10 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -402,6 +406,7 @@ private fun QueueView() {
     val app = LocalApp.current
     val ui by app.player.ui.collectAsState()
     val l = lib()
+    val haptic = LocalHapticFeedback.current
     val autoplay by app.graph.prefs.flow(Prefs.K.autoplay, true).collectAsState(true)
     // what actually plays next, in order (follows shuffle)
     val upNext = ui.upNext.mapNotNull { i -> ui.queue.getOrNull(i)?.let { IndexedValue(i, it) } }
@@ -410,6 +415,27 @@ private fun QueueView() {
     var dragFrom by remember { mutableIntStateOf(-1) }   // position in upNext being dragged
     var dragDy by remember { mutableFloatStateOf(0f) }
     val dragTo = if (dragFrom < 0) -1 else (dragFrom + (dragDy / rowPx).roundToInt()).coerceIn(0, (upNext.size - 1).coerceAtLeast(0))
+    // a light tick each time the dragged song passes another one
+    var lastTo by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(dragTo) { if (dragTo >= 0 && lastTo >= 0 && dragTo != lastTo) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); lastTo = dragTo }
+    fun remove(iv: IndexedValue<String>, title: String) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        app.player.removeAt(iv.index)
+        app.toastUndo("Removed \u201c$title\u201d") { app.player.restore(listOf(iv.index to iv.value)) }
+    }
+    val drag: (Int) -> Modifier = { pos ->
+        Modifier.pointerInput(pos, upNext.size) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); dragFrom = pos; dragDy = 0f; lastTo = pos },
+                onDragEnd = {
+                    val to = dragTo
+                    if (dragFrom >= 0 && to >= 0 && to != dragFrom) { app.player.move(upNext[dragFrom].index, upNext[to].index); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                    dragFrom = -1; dragDy = 0f
+                },
+                onDragCancel = { dragFrom = -1; dragDy = 0f },
+            ) { change, d -> change.consume(); dragDy += d.y }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QueueToggle(Icons.Rounded.Shuffle, "Shuffle", ui.shuffle, Modifier.weight(1f)) { app.player.setShuffle(!ui.shuffle) }
@@ -419,11 +445,21 @@ private fun QueueView() {
                 app.scope.launch { app.graph.prefs.set(Prefs.K.autoplay, !autoplay) }
             }
         }
-        Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.padding(top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Playing Next", style = T.headline, color = Color.White, modifier = Modifier.weight(1f))
-            if (upNext.isNotEmpty()) Text("${upNext.size}", style = T.footnote, color = Color.White.copy(.5f))
+            if (upNext.isNotEmpty()) {
+                Text("${upNext.size}", style = T.footnote, color = Color.White.copy(.5f))
+                Text("Clear", style = T.subhead.copy(fontWeight = FontWeight.SemiBold), color = Color.White.copy(.85f),
+                    modifier = Modifier.padding(start = 14.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                        val gone = upNext.map { it.index to it.value }
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        for ((i, _) in gone.sortedByDescending { it.first }) app.player.removeAt(i)
+                        app.toastUndo("Cleared ${plural(gone.size, "song")}") { app.player.restore(gone) }
+                    }.padding(horizontal = 8.dp, vertical = 4.dp))
+            }
         }
         if (upNext.isEmpty()) Text(if (autoplay) "Nothing is queued. Autoplay will continue with similar songs." else "Nothing is queued after this song.", style = T.subhead, color = Color.White.copy(.55f))
+        else Text(if (canDrag) "Swipe left to remove \u00b7 hold to move" else "Swipe left to remove", style = T.footnote, color = Color.White.copy(.4f), modifier = Modifier.padding(bottom = 4.dp))
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp), userScrollEnabled = dragFrom < 0) {
             itemsIndexed(upNext, key = { _, iv -> "${iv.index}-${iv.value}" }) { pos, iv ->
                 val t = l.byId[iv.value] ?: return@itemsIndexed
@@ -435,33 +471,59 @@ private fun QueueView() {
                     else -> 0f
                 }
                 val slide by animateFloatAsState(shift, tween(160), label = "q")
-                Row(
+                // swipe left to remove: the row follows the finger over a red strip, and goes past 40% of its width
+                val swipe = remember(iv.index, iv.value) { Animatable(0f) }
+                var widthPx by remember { mutableFloatStateOf(1f) }
+                val armed = swipe.value < -widthPx * .4f
+                LaunchedEffect(armed) { if (armed) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                Box(
                     Modifier.fillMaxWidth().height(58.dp)
+                        .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
                         .zIndex(if (pos == dragFrom) 1f else 0f)
-                        .graphicsLayer { translationY = if (pos == dragFrom) dragDy else slide; if (pos == dragFrom) { scaleX = 1.02f; scaleY = 1.02f } }
-                        .clickable { app.player.jumpTo(iv.index) },
-                    verticalAlignment = Alignment.CenterVertically,
+                        .graphicsLayer { translationY = if (pos == dragFrom) dragDy else slide; if (pos == dragFrom) { scaleX = 1.02f; scaleY = 1.02f } },
                 ) {
-                    Art(t.artUri, 46.dp, shape = RoundedCornerShape(5.dp)); Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title, style = T.row, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(t.artist, style = T.footnote, color = Color.White.copy(.55f), maxLines = 1)
+                    if (swipe.value < 0f) Box(
+                        Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).background(Color(0xFFE5484D).copy(if (armed) 1f else .55f)).padding(end = 18.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) { Icon(Icons.Rounded.RemoveCircleOutline, null, tint = Color.White) }
+                    Row(
+                        Modifier.matchParentSize()
+                            .graphicsLayer { translationX = swipe.value }
+                            .background(if (swipe.value < 0f || pos == dragFrom) Color(0xFF1C1C1E) else Color.Transparent, RoundedCornerShape(8.dp))
+                            .pointerInput(iv.index, iv.value) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = { app.scope.launch {
+                                        if (swipe.value < -widthPx * .4f) { swipe.animateTo(-widthPx, tween(140)); remove(iv, t.title) }
+                                        else swipe.animateTo(0f, spring())
+                                    } },
+                                    onDragCancel = { app.scope.launch { swipe.animateTo(0f, spring()) } },
+                                ) { change, d -> change.consume(); app.scope.launch { swipe.snapTo((swipe.value + d).coerceIn(-widthPx, 0f)) } }
+                            }
+                            .then(if (canDrag) drag(pos) else Modifier)
+                            .clickable { app.player.jumpTo(iv.index) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Art(t.artUri, 46.dp, shape = RoundedCornerShape(5.dp)); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, style = T.row, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(t.artist, style = T.footnote, color = Color.White.copy(.55f), maxLines = 1)
+                        }
+                        IconButton(onClick = { remove(iv, t.title) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.RemoveCircleOutline, "Remove", tint = Color.White.copy(.6f)) }
+                        if (canDrag) Box(
+                            Modifier.size(40.dp).pointerInput(pos, upNext.size) {
+                                detectDragGestures(
+                                    onDragStart = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); dragFrom = pos; dragDy = 0f; lastTo = pos },
+                                    onDragEnd = {
+                                        val to = dragTo
+                                        if (dragFrom >= 0 && to >= 0 && to != dragFrom) { app.player.move(upNext[dragFrom].index, upNext[to].index); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                                        dragFrom = -1; dragDy = 0f
+                                    },
+                                    onDragCancel = { dragFrom = -1; dragDy = 0f },
+                                ) { change, d -> change.consume(); dragDy += d.y }
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = Color.White.copy(.6f)) }
                     }
-                    IconButton(onClick = { app.player.removeAt(iv.index) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.RemoveCircleOutline, "Remove", tint = Color.White.copy(.6f)) }
-                    if (canDrag) Box(
-                        Modifier.size(40.dp).pointerInput(iv.index, upNext.size) {
-                            detectDragGestures(
-                                onDragStart = { dragFrom = pos; dragDy = 0f },
-                                onDragEnd = {
-                                    val to = dragTo
-                                    if (dragFrom >= 0 && to >= 0 && to != dragFrom) app.player.move(upNext[dragFrom].index, upNext[to].index)
-                                    dragFrom = -1; dragDy = 0f
-                                },
-                                onDragCancel = { dragFrom = -1; dragDy = 0f },
-                            ) { change, d -> change.consume(); dragDy += d.y }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.DragHandle, "Drag to reorder", tint = Color.White.copy(.6f)) }
                 }
             }
         }
