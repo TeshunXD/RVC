@@ -27,7 +27,7 @@ API = "https://nocturne.teshunellison9.workers.dev"
 RETIRED_FOLDERS = set()
 # Songs kept private (files stay in Music/): teshun's old singles, and Halftone's old tracks.
 PRIVATE_SONGS = {"teshun/" + n for n in (
-    "Ain't Playing", "Breathe (feat. Pekoliaego)", "Time (feat. Endri)", "What I Done (feat. Pekoliaego)")} | {"Halftone/" + n for n in (
+    "Breathe (feat. Pekoliaego)", "Time (feat. Endri)", "What I Done (feat. Pekoliaego)")} | {"Halftone/" + n for n in (
     "Deja Vu (feat. Saint Nyk)", "Leave Me B (feat. Pekoliaego)", "Hit Me Back (feat. CHOZ1N)",
     "What I Done x Breathe (feat. Pekoliaego)", "Weed", "Bliss (feat. Saint Nyk)",
     "Let's Go (feat. Slicer, Gage)", "Hertz (feat. Gage, Saint Nyk)", "Hurricane Katrina")}
