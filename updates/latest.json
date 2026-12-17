@@ -1,11 +1,11 @@
 {
- "versionName": "3.1.7",
- "versionCode": 30107,
- "url": "releases/nocturne-3.1.7.apk",
- "size": 4025615,
- "sha256": "315b32e80370dfa8b31d0208fd3e07df9a9aea7cc289b99e3c10159d0e203b54",
- "notes": "- Discord: fix presence not showing\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "versionName": "3.1.8",
+ "versionCode": 30108,
+ "url": "releases/nocturne-3.1.8.apk",
+ "size": 4025619,
+ "sha256": "dc7b6c68750be9daa54b8b2e75e73949a3fc57ca70cfb3016e87240e1074cc21",
+ "notes": "- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-17T17:01:17Z"
+ "published": "2026-12-17T17:08:06Z"
 }

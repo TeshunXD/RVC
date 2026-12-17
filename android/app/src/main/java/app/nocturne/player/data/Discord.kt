@@ -60,7 +60,7 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
             .appendQueryParameter("client_id", APP_ID)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", REDIRECT)
-            .appendQueryParameter("scope", "identify")
+            .appendQueryParameter("scope", "openid identify sdk.social_layer_presence")
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge(verifier))
             .appendQueryParameter("code_challenge_method", "S256")
@@ -82,7 +82,9 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
             uri.getQueryParameter("error") != null -> {
                 val err = uri.getQueryParameter("error")
                 val desc = uri.getQueryParameter("error_description")
-                _error.value = "Discord: ${desc ?: err}"
+                _error.value = if (err == "invalid_scope")
+                    "Discord: turn on the Social SDK for this app in the Discord Developer Portal, then connect again."
+                    else "Discord: ${desc ?: err}"
                 false
             }
             pending == null || code == null || uri.getQueryParameter("state") != pending.optString("state") -> {
@@ -155,10 +157,11 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
         val start = now - positionMs
         val activity = JSONObject()
             .put("name", "Nocturne")
-            .put("type", 0)
+            .put("type", 2)
             .put("application_id", APP_ID)
             .put("details", song.title.take(128))
             .put("state", song.artist.take(128))
+            .put("platform", "android")
             .put("timestamps", JSONObject().put("start", start).apply { if (song.durationMs > 0) put("end", start + song.durationMs) })
         val assets = JSONObject()
         song.art?.let { art -> imageFor(tok, art)?.let { assets.put("large_image", it).put("large_text", (song.album ?: song.title).take(128)) } }
