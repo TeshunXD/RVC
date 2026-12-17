@@ -155,11 +155,10 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
         val start = now - positionMs
         val activity = JSONObject()
             .put("name", "Nocturne")
-            .put("type", 2)
+            .put("type", 0)
             .put("application_id", APP_ID)
             .put("details", song.title.take(128))
             .put("state", song.artist.take(128))
-            .put("platform", "android")
             .put("timestamps", JSONObject().put("start", start).apply { if (song.durationMs > 0) put("end", start + song.durationMs) })
         val assets = JSONObject()
         song.art?.let { art -> imageFor(tok, art)?.let { assets.put("large_image", it).put("large_text", (song.album ?: song.title).take(128)) } }
@@ -252,10 +251,11 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
                     }
                     identify(socket)
                 }
-                0 -> if (m.optString("t") == "READY") { ready = true; retries = 0; _error.value = null; send() }
+                0 -> if (m.optString("t") == "READY") { ready = true; retries = 0; send(); scope.launch { _error.value = "✓ Presence active"; delay(4000); if (_error.value == "✓ Presence active") _error.value = null } }
                 11 -> {} // heartbeat ack
                 1 -> beat()
-                7, 9 -> { close(); scope.launch { delay(2000); synchronized(this@GatewayPresence) { if (pending != null && ws == null) open() } } }
+                7 -> { close(); scope.launch { delay(2000); synchronized(this@GatewayPresence) { if (pending != null && ws == null) open() } } }
+                9 -> { val resumable = m.optBoolean("d", false); close(); if (resumable) scope.launch { delay(2000); synchronized(this@GatewayPresence) { if (pending != null && ws == null) open() } } else _error.value = "Discord rejected the session. Try disconnecting and reconnecting." }
             }
         }
 

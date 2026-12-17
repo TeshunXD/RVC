@@ -1,11 +1,11 @@
 {
- "versionName": "3.1.6",
- "versionCode": 30106,
- "url": "releases/nocturne-3.1.6.apk",
+ "versionName": "3.1.7",
+ "versionCode": 30107,
+ "url": "releases/nocturne-3.1.7.apk",
  "size": 4025615,
- "sha256": "8888723e182aa3b983693c2da2ac71e8ad7a77c7344136bb11fe1a92065d2018",
- "notes": "- Discord: fix invalid scope error on sign-in\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "sha256": "315b32e80370dfa8b31d0208fd3e07df9a9aea7cc289b99e3c10159d0e203b54",
+ "notes": "- Discord: fix presence not showing\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-17T16:33:00Z"
+ "published": "2026-12-17T17:01:17Z"
 }
