@@ -100,6 +100,11 @@ export async function handleApi(request, env) {
   const method = request.method;
   const ip = request.headers.get("CF-Connecting-IP") || "?";
   try {
+    // ---------------------------------------------------------------- Discord relay (player/js/discord.js)
+    // Discord's token and asset endpoints refuse browser CORS. Public client with PKCE: no secret here.
+    if (path === "/api/discord/token" && method === "POST") return discordToken(await body(request), url.origin);
+    if (path === "/api/discord/assets" && method === "POST") return discordAssets(request, await body(request));
+
     // ---------------------------------------------------------------- accounts
     if (path === "/api/signup" && method === "POST") {
       const { username, password, code } = await body(request);
@@ -226,4 +231,36 @@ export async function handleApi(request, env) {
   } catch (e) {
     return fail(500, "Server error");
   }
+}
+
+const DISCORD_APP_ID = "1583122631429988518";
+
+async function discordToken(b, origin) {
+  const form = new URLSearchParams({ client_id: DISCORD_APP_ID });
+  if (b.grant_type === "authorization_code") {
+    if (b.redirect_uri !== origin + "/player/") return fail(400, "Bad redirect");
+    for (const k of ["grant_type", "code", "code_verifier", "redirect_uri"]) {
+      if (typeof b[k] !== "string" || b[k].length > 512) return fail(400, "Bad request");
+      form.set(k, b[k]);
+    }
+  } else if (b.grant_type === "refresh_token" && typeof b.refresh_token === "string" && b.refresh_token.length < 512) {
+    form.set("grant_type", "refresh_token"); form.set("refresh_token", b.refresh_token);
+  } else return fail(400, "Bad request");
+  const r = await fetch("https://discord.com/api/oauth2/token", { method: "POST", body: form,
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" } });
+  const tok = await r.json().catch(() => ({}));
+  if (!r.ok) return json(tok, r.status);
+  const me = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: "Bearer " + tok.access_token } })
+    .then((x) => x.ok ? x.json() : {}).catch(() => ({}));
+  return json({ access_token: tok.access_token, refresh_token: tok.refresh_token, expires_in: tok.expires_in,
+    username: me.global_name || me.username || null });
+}
+
+async function discordAssets(request, b) {
+  const auth = request.headers.get("Authorization") || "";
+  const urls = Array.isArray(b.urls) ? b.urls.filter((u) => typeof u === "string" && u.startsWith("https://")).slice(0, 2) : [];
+  if (!/^Bearer [\w.-]{10,200}$/.test(auth) || !urls.length) return fail(400, "Bad request");
+  const r = await fetch(`https://discord.com/api/v10/applications/${DISCORD_APP_ID}/external-assets`, {
+    method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify({ urls }) });
+  return json(await r.json().catch(() => ({})), r.status);
 }

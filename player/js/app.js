@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import * as account from "./account.js";
 import { readTags } from "./tags.js";
 import * as disc from "./discover.js";
+import * as discord from "./discord.js";
 
 // Working name — change it here (and in index.html <title>).
 const APP_NAME = "Nocturne";
@@ -2564,6 +2565,9 @@ function settingsModal() {
     <div class="row"><div class="lbl"><b>Visualizer</b><small>Spectrum bars in the full-screen player</small></div><button class="switch ${st.visualizer ? "on" : ""}" data-sw="visualizer"></button></div>
     <div class="row"><div class="lbl"><b>Accent colour</b></div><div class="swatches">${["#fa2d48", "#1ed760", "#ff9f0a", "#bf5af2", "#0a84ff", "#ffd60a", "#ffffff"].map((c) => `<button class="swatch ${st.accent === c ? "on" : ""}" data-accent="${c}" style="background:${c}" title="${c}"></button>`).join("")}</div></div>
     <div class="row"><div class="lbl"><b>Liquid glass</b><small>Material, frost, tint and refraction</small></div><button class="pill-btn ghost" data-act="glass">Customize ${icon("chevRight")}</button></div>
+    <h3>Discord</h3>
+    <div class="row"><div class="lbl"><b>Show what you're playing</b><small class="dc-sub"></small></div><span class="dc-act"></span></div>
+    <small class="dc-err" style="display:none;color:#ff6b6b;padding:0 0 8px"></small>
     <h3>Suggestions</h3>
     <div class="row"><div class="lbl"><b>Hidden suggestions</b><small>${S.dismissed.length ? `${plural(S.dismissed.length, "suggestion")} you marked Not interested` : "Nothing hidden"}</small></div><button class="pill-btn ghost" data-act="recs-reset" ${S.dismissed.length ? "" : "disabled"}>Show again</button></div>
     <h3>Equalizer</h3>
@@ -2572,6 +2576,24 @@ function settingsModal() {
     <svg class="eq-curve" viewBox="0 0 500 90" preserveAspectRatio="none"></svg>
     <div class="eq ${st.eqEnabled ? "" : "off"}">${EQ_BANDS.map((f, i) => `<div class="eq-band"><span class="v">${st.eqGains[i] > 0 ? "+" : ""}${st.eqGains[i]}</span><input type="range" min="-12" max="12" step="0.5" value="${st.eqGains[i]}" data-band="${i}"><span>${f >= 1000 ? f / 1000 + "k" : f}</span></div>`).join("")}</div>`, { wide: true });
   const el = m.el;
+  const dcPaint = () => {
+    const u = discord.user();
+    $(".dc-sub", el).textContent = u ? `Connected as ${u}. Your Discord profile shows the song while this tab is open.`
+      : "Connect Discord and your profile shows \u201cListening to Nocturne\u201d with the song while this tab is open. You sign in on Discord's own page.";
+    $(".dc-act", el).innerHTML = u
+      ? `<button class="switch ${discord.enabled() ? "on" : ""}" data-dc="toggle"></button> <button class="pill-btn ghost" data-dc="out">Disconnect</button>`
+      : `<button class="pill-btn ghost" data-dc="in">Connect</button>`;
+    const err = discord.lastError(), e = $(".dc-err", el);
+    e.textContent = err || ""; e.style.display = err ? "block" : "none";
+  };
+  dcPaint();
+  discord.onChange(() => el.isConnected && dcPaint());
+  $(".dc-act", el).addEventListener("click", (e) => {
+    const b = e.target.closest("[data-dc]"); if (!b) return;
+    if (b.dataset.dc === "in") discord.signIn();
+    else if (b.dataset.dc === "out") { discord.signOut(); toast("Discord disconnected"); }
+    else discord.setEnabled(!discord.enabled());
+  });
   const curve = () => {
     const svg = $(".eq-curve", el);
     const g = st.eqGains;
@@ -3307,6 +3329,7 @@ engine.addEventListener("time", () => {
 /* ------------------------------------------------------------------ media session */
 function updateMediaSession() {
   androidPush(true);
+  discordPush();
   const t = curTrack();
   if (!("mediaSession" in navigator) || !t) return;
   navigator.mediaSession.metadata = new MediaMetadata({
@@ -3314,8 +3337,22 @@ function updateMediaSession() {
     artwork: [{ src: new URL(trackArt(t).url, location.href).href, sizes: "512x512" }],
   });
 }
+// Discord: only when the song, play state or position (a seek) really changes
+let discordSig = "";
+function discordPush() {
+  const t = curTrack(), playing = !!t && !engine.paused;
+  const startS = Math.round(Date.now() / 1000 - engine.currentTime / engine.speed);
+  const sig = t ? `${t.id}|${playing}` : "";
+  const moved = Math.abs(startS - (discordPush.start || 0)) > 3;
+  if (sig === discordSig && !(playing && moved)) return;
+  discordSig = sig; discordPush.start = startS;
+  const art = t && new URL(trackArt(t).url, location.href).href;
+  discord.nowPlaying(t && { title: t.title, artist: t.artist, album: t.album, art, durationMs: Math.round((engine.duration || 0) * 1000 / engine.speed) },
+    playing, engine.currentTime * 1000 / engine.speed);
+}
 function setMediaState() {
   androidPush();
+  discordPush();
   if (!("mediaSession" in navigator)) return;
   navigator.mediaSession.playbackState = engine.paused ? "paused" : "playing";
   try {
@@ -4032,6 +4069,8 @@ function applyAccent() {
 
 async function boot() {
   applyAccent();
+  discord.onChange(() => { discordSig = ""; discordPush(); });
+  discord.finishSignIn().then((back) => { if (back) settingsModal(); });
   const st = S.settings;
   engine.volume = st.volume;
   engine.soundCheck = st.soundCheck;
