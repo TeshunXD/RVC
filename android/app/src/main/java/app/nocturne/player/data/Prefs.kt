@@ -44,6 +44,9 @@ class Prefs(private val ctx: Context) {
         // one-time jobs
         val migratedLegacy = booleanPreferencesKey("migrated_legacy")
         val dismissedUpdate = intPreferencesKey("dismissed_update")
+        val discordAuth = stringPreferencesKey("discord_auth")       // sealed JSON {access, refresh, expires, username}
+        val discordPending = stringPreferencesKey("discord_pending") // {state, verifier} while Discord's sign-in page is open
+        val discordPresence = booleanPreferencesKey("discord_presence")
     }
 
     val data: Flow<Preferences> get() = ctx.store.data

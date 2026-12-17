@@ -38,6 +38,9 @@ android {
         buildConfigField "String", "SITE", "\"https://nocturne.teshunellison9.workers.dev\""
         buildConfigField "String", "CATALOG", "\"https://raw.githubusercontent.com/teshunxd/rvc/refs/heads/claude/dazzling-bohr-1wtejy/player/library.json\""
         buildConfigField "String", "UPDATE_CHANNEL", "\"stable\""
+        // Nocturne's Discord application (public id, not a secret): sign-in and "Listening to" on your profile
+        buildConfigField "String", "DISCORD_APP_ID", "\"1583122631429988518\""
+        manifestPlaceholders["discordScheme"] = "discord-1583122631429988518"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -115,6 +118,7 @@ dependencies {
     implementation "androidx.palette:palette-ktx:1.0.0"
     implementation "io.coil-kt.coil3:coil-compose:3.0.4"
     implementation "io.coil-kt.coil3:coil-network-okhttp:3.0.4"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
 
     debugImplementation "androidx.compose.ui:ui-tooling"
     debugImplementation "androidx.compose.ui:ui-test-manifest"

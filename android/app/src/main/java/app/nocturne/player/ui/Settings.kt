@@ -156,6 +156,10 @@ fun SettingsScreen() {
             }
         }
 
+        // ---------------------------------------------------------------- discord
+        item { Group("Discord") }
+        item { DiscordSection() }
+
         // ---------------------------------------------------------------- updates
         item { Group("App updates") }
         item { UpdatesSection() }
@@ -202,6 +206,29 @@ fun SettingsScreen() {
             confirm = null
             app.scope.launch(Dispatchers.IO) { g.mediaCache.keys.toList().forEach { runCatching { g.mediaCache.removeResource(it) } }; cacheBytes = dirSize(File(ctx.cacheDir, "songs")) }
         }
+    }
+}
+
+@Composable
+fun DiscordSection() {
+    val app = LocalApp.current
+    val d = app.graph.discord
+    val ctx = LocalContext.current
+    val user by d.user.collectAsState()
+    val error by d.error.collectAsState()
+    val on by app.graph.prefs.flow(Prefs.K.discordPresence, true).collectAsState(true)
+    var confirmOff by remember { mutableStateOf(false) }
+    if (user == null) {
+        Setting("Show what you're playing", "Connect Discord and your profile shows \u201cListening to Nocturne\u201d with the song, artist and cover while music plays. You sign in on Discord's own page; Nocturne never sees your password.") {
+            TextButton(onClick = { d.signIn(ctx) }) { Text("Connect") }
+        }
+    } else {
+        Toggle("Show what you're playing", "Connected as $user. Your Discord profile shows the song while it plays and clears when you pause.", on) { v -> d.setEnabled(v) }
+        SettingLink("Disconnect Discord") { confirmOff = true }
+    }
+    error?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+    if (confirmOff) ConfirmDialog("Disconnect Discord?", "Your profile stops showing what you play, and Nocturne forgets the Discord sign-in.", "Disconnect", { confirmOff = false }) {
+        confirmOff = false; d.signOut()
     }
 }
 

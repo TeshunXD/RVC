@@ -208,6 +208,13 @@ class PlaybackService : MediaSessionService() {
         return Triple(items, idx, p[Prefs.K.position] ?: 0L)
     }
 
+    /** What's playing, for "Listening to" on Discord (does nothing unless Discord is connected). */
+    private fun tellDiscord() {
+        val t = player.currentMediaItem?.mediaId?.let { g.library.state.value.byId[it] }
+        g.discord.nowPlaying(t?.let { app.nocturne.player.data.Discord.Song(it.id, it.name, listOf(it.artist).plus(listOfNotNull(it.featuring)).joinToString(", "), it.album.takeUnless { _ -> it.single }, it.artUri, it.durationMs) },
+            player.isPlaying, player.currentPosition)
+    }
+
     // ---------------------------------------------------------------- player events
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
@@ -226,8 +233,10 @@ class PlaybackService : MediaSessionService() {
             prefetchNext()
             autoplayIfLast()
             g.cacheEvictor.protectedKey = item?.localConfiguration?.uri?.toString()
+            tellDiscord()
         }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0; saveSession() }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0; saveSession(); tellDiscord() }
+        override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) tellDiscord() }
         override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession(); prefetchNext() }
         override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession(); prefetchNext() }
         override fun onRepeatModeChanged(mode: Int) { saveSession() }
@@ -333,6 +342,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        g.discord.nowPlaying(null, false, 0)
         runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         saveSession()
         session?.run { player.release(); release() }

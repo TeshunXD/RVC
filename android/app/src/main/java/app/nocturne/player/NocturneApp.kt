@@ -34,6 +34,8 @@ class Graph(val app: Application) {
     val local = LocalMusic(app, db)
     val account = Account(app, prefs, library, catalog, scope)
     val updates = UpdateManager(app, prefs, scope)
+    /** "Listening to" on your Discord profile (Settings > Discord). */
+    val discord = Discord(app, prefs, scope)
     /** Songs you've streamed stay on the phone (up to the size chosen in Settings) and play again without a connection. */
     val cacheEvictor = SongCacheEvictor(SongCacheEvictor.DEFAULT_MB * SongCacheEvictor.MB, File(app.cacheDir, "songs"))
     val mediaCache by lazy { SimpleCache(File(app.cacheDir, "songs"), cacheEvictor, StandaloneDatabaseProvider(app)) }
