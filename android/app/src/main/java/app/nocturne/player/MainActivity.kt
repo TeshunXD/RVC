@@ -2,6 +2,8 @@ package app.nocturne.player
 
 import android.Manifest
 import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as NocturneApp).graph
         player = PlayerConnection(this, lifecycleScopeOrGraph(graph))
         openRequest.value = intent?.getStringExtra(EXTRA_OPEN)
+        discordReturn(intent)
 
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -69,9 +72,17 @@ class MainActivity : ComponentActivity() {
 
     private fun lifecycleScopeOrGraph(g: Graph) = g.scope
 
+    private fun discordReturn(intent: Intent?) {
+        val d = (application as NocturneApp).graph.discord
+        val uri = intent?.data?.takeIf { d.isCallback(it) } ?: return
+        intent.data = null
+        lifecycleScope.launch { d.finishSignIn(uri); openRequest.value = "settings" }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openRequest.value = intent.getStringExtra(EXTRA_OPEN)
+        discordReturn(intent)
     }
 
     override fun onStart() { super.onStart(); visible = true }

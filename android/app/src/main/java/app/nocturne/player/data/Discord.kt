@@ -5,14 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import app.nocturne.player.BuildConfig
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -67,12 +65,6 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
             .appendQueryParameter("code_challenge", challenge(verifier))
             .appendQueryParameter("code_challenge_method", "S256")
             .build()
-
-        // Collect the redirect from the callback activity
-        scope.launch(Dispatchers.IO) {
-            val redirect = DiscordAuthCoordinator.redirects.first()
-            finishSignIn(redirect)
-        }
 
         withContext(Dispatchers.Main) {
             from.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY))
