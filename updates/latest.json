@@ -1,11 +1,11 @@
 {
- "versionName": "3.1.2",
- "versionCode": 30102,
- "url": "releases/nocturne-3.1.2.apk",
- "size": 4025679,
- "sha256": "57b5f808162befd78f487dcb08a317ada9c2cde4638323b7657c881bbaa7f00f",
+ "versionName": "3.1.3",
+ "versionCode": 30103,
+ "url": "releases/nocturne-3.1.3.apk",
+ "size": 4025615,
+ "sha256": "da6ac2652bb4c69147fc3c4680cff3c8285c57b41c0010f5c664f256459cf468",
  "notes": "- Discord: fixed sign-in getting stuck loading after authorization\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-17T15:48:11Z"
+ "published": "2026-12-17T16:00:44Z"
 }
