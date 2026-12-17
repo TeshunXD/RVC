@@ -5,18 +5,19 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import app.nocturne.player.BuildConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,24 +27,21 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Discord: "Listening to <song>" on your Discord profile while Nocturne plays.
- *
- * Sign-in is Discord's own OAuth page (Social SDK presence scope, PKCE, no client secret anywhere).
- * Nocturne never sees your Discord password or login token, only an access token limited to
- * setting your status. It is stored encrypted ([TokenVault]) and removed on Disconnect.
- */
 class Discord(private val ctx: Context, private val prefs: Prefs, private val scope: CoroutineScope) {
     data class Song(val id: String, val title: String, val artist: String, val album: String?, val art: String?, val durationMs: Long)
 
     private data class Auth(val access: String, val refresh: String?, val expires: Long, val username: String)
 
     private val _user = MutableStateFlow<String?>(null)
-    /** The connected Discord username, or null. */
     val user: StateFlow<String?> = _user
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
@@ -53,10 +51,13 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
 
     init { scope.launch { _user.value = load()?.username } }
 
-    // ---------------------------------------------------------------- sign-in
+    // ---------------------------------------------------------------- sign-in (OAuth2 + PKCE)
+
     fun signIn(from: Context) = scope.launch {
-        val state = random(24); val verifier = random(48)
+        val state = randomUrlSafe(32)
+        val verifier = randomUrlSafe(64)
         prefs.set(Prefs.K.discordPending, JSONObject().put("state", state).put("verifier", verifier).toString())
+
         val uri = Uri.parse("https://discord.com/oauth2/authorize").buildUpon()
             .appendQueryParameter("client_id", APP_ID)
             .appendQueryParameter("response_type", "code")
@@ -66,15 +67,22 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
             .appendQueryParameter("code_challenge", challenge(verifier))
             .appendQueryParameter("code_challenge_method", "S256")
             .build()
+
+        // Collect the redirect from the callback activity
+        scope.launch(Dispatchers.IO) {
+            val redirect = DiscordAuthCoordinator.redirects.first()
+            finishSignIn(redirect)
+        }
+
         withContext(Dispatchers.Main) {
-            from.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            from.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY))
         }
     }
 
     fun isCallback(uri: Uri?) = uri?.scheme == "discord-$APP_ID"
 
-    /** Discord sent you back to the app with a code (or a refusal). */
     suspend fun finishSignIn(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        if (!isCallback(uri)) return@withContext false
         val pending = prefs.get(Prefs.K.discordPending, "").takeIf { it.isNotBlank() }?.let { JSONObject(it) }
         prefs.set(Prefs.K.discordPending, null)
         val code = uri.getQueryParameter("code")
@@ -84,13 +92,14 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
                 _error.value = "Discord sign-in didn't match. Try again."; false
             }
             else -> runCatching {
-                val tok = postForm("https://discord.com/api/oauth2/token", mapOf(
-                    "client_id" to APP_ID, "grant_type" to "authorization_code", "code" to code,
-                    "redirect_uri" to REDIRECT, "code_verifier" to pending.getString("verifier")))
+                val tok = exchangeCode(code, pending.getString("verifier"))
                 val access = tok.getString("access_token")
-                val me = getJson("https://discord.com/api/v10/users/@me", access)
-                val name = me.optString("global_name").takeIf { it.isNotBlank() && it != "null" } ?: me.getString("username")
-                save(Auth(access, tok.optString("refresh_token").takeIf { it.isNotBlank() }, System.currentTimeMillis() + tok.optLong("expires_in", 604800) * 1000, name))
+                val me = fetchUser(access)
+                val name = me.optString("global_name").takeIf { it.isNotBlank() && it != "null" }
+                    ?: me.optString("nickname").takeIf { it.isNotBlank() && it != "null" }
+                    ?: me.getString("username")
+                save(Auth(access, tok.optString("refresh_token").takeIf { it.isNotBlank() },
+                    System.currentTimeMillis() + tok.optLong("expires_in", 604800) * 1000, name))
                 _user.value = name; _error.value = null
                 if (prefs.now()[Prefs.K.discordPresence] == null) prefs.set(Prefs.K.discordPresence, true)
                 last?.let { show(it.first, it.second, it.third) }
@@ -100,7 +109,7 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
     }
 
     fun signOut() = scope.launch {
-        presence.stop()
+        gateway.stop()
         prefs.set(Prefs.K.discordAuth, null)
         _user.value = null
     }
@@ -113,17 +122,20 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
     private suspend fun save(a: Auth) = prefs.set(Prefs.K.discordAuth, TokenVault.seal(
         JSONObject().put("access", a.access).put("refresh", a.refresh ?: "").put("expires", a.expires).put("username", a.username).toString()))
 
-    /** A valid access token, refreshed when it is about to run out; null when not connected or Discord said no. */
     private suspend fun token(): String? = authLock.withLock {
         val a = load() ?: return null
-        if (a.expires - System.currentTimeMillis() > 10 * 60_000) return a.access
+        if (a.expires - System.currentTimeMillis() > 60_000) return a.access
         val refresh = a.refresh ?: return a.access
         return runCatching {
-            val tok = postForm("https://discord.com/api/oauth2/token", mapOf("client_id" to APP_ID, "grant_type" to "refresh_token", "refresh_token" to refresh))
-            val n = Auth(tok.getString("access_token"), tok.optString("refresh_token").ifBlank { refresh }, System.currentTimeMillis() + tok.optLong("expires_in", 604800) * 1000, a.username)
+            val tok = refreshToken(refresh)
+            val n = Auth(tok.getString("access_token"), tok.optString("refresh_token").ifBlank { refresh },
+                System.currentTimeMillis() + tok.optLong("expires_in", 604800) * 1000, a.username)
             save(n); n.access
         }.getOrElse { e ->
-            if (e is HttpError && e.code in 400..401) { prefs.set(Prefs.K.discordAuth, null); _user.value = null; _error.value = "Discord disconnected. Connect again in Settings." }
+            if (e is IOException && e.message?.contains("400") == true) {
+                prefs.set(Prefs.K.discordAuth, null); _user.value = null
+                _error.value = "Discord disconnected. Connect again in Settings."
+            }
             null
         }
     }
@@ -132,7 +144,6 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
     private var last: Triple<Song?, Boolean, Long>? = null
     private var debounce: Job? = null
 
-    /** Called by the player whenever the song, play/pause or position changes. */
     fun nowPlaying(song: Song?, playing: Boolean, positionMs: Long) {
         last = Triple(song, playing, positionMs)
         debounce?.cancel()
@@ -140,27 +151,25 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
     }
 
     private suspend fun show(song: Song?, playing: Boolean, positionMs: Long) {
-        if (!prefs.get(Prefs.K.discordPresence, true) || _user.value == null) { presence.stop(); return }
-        if (song == null || !playing) { presence.clear(); return }
-        val token = token() ?: return
+        if (!prefs.get(Prefs.K.discordPresence, true) || _user.value == null) { gateway.stop(); return }
+        if (song == null || !playing) { gateway.clear(); return }
+        val tok = token() ?: return
         val now = System.currentTimeMillis()
         val start = now - positionMs
         val activity = JSONObject()
             .put("name", "Nocturne")
-            .put("type", 2) // Listening
+            .put("type", 2)
             .put("application_id", APP_ID)
             .put("details", song.title.take(128))
             .put("state", song.artist.take(128))
-            .put("status_display_type", 2) // "Listening to <details>" in the member list
             .put("platform", "android")
             .put("timestamps", JSONObject().put("start", start).apply { if (song.durationMs > 0) put("end", start + song.durationMs) })
         val assets = JSONObject()
-        song.art?.let { art -> imageFor(token, art)?.let { assets.put("large_image", it).put("large_text", (song.album ?: song.title).take(128)) } }
+        song.art?.let { art -> imageFor(tok, art)?.let { assets.put("large_image", it).put("large_text", (song.album ?: song.title).take(128)) } }
         if (assets.length() > 0) activity.put("assets", assets)
-        presence.set(token, activity)
+        gateway.set(tok, activity)
     }
 
-    /** Discord shows outside pictures through its media proxy ("mp:..."); only https covers can be used. */
     private val images = HashMap<String, String>()
     private suspend fun imageFor(token: String, url: String): String? = withContext(Dispatchers.IO) {
         if (!url.startsWith("https://")) return@withContext null
@@ -177,29 +186,30 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
 
     fun setEnabled(on: Boolean) = scope.launch {
         prefs.set(Prefs.K.discordPresence, on)
-        if (on) last?.let { show(it.first, it.second, it.third) } else presence.stop()
+        if (on) last?.let { show(it.first, it.second, it.third) } else gateway.stop()
     }
 
-    // ---------------------------------------------------------------- gateway connection
-    /** One connection to Discord's gateway while something is shown; closed when you stop listening for a while. */
-    private val presence = Gateway()
+    // ---------------------------------------------------------------- gateway (like YumaPlayer)
+    private val gateway = GatewayPresence()
 
-    private inner class Gateway {
-        private var ws: WebSocket? = null
-        private var ready = false
-        private var heartbeat: Job? = null
+    private inner class GatewayPresence {
+        @Volatile private var ws: WebSocket? = null
+        @Volatile private var ready = false
+        @Volatile private var closed = false
+        private var heartbeatJob: Job? = null
         private var idleClose: Job? = null
         private var seq: Int? = null
         private var token: String? = null
-        private var pending: JSONObject? = null   // the activity to show (null = nothing)
+        private var pending: JSONObject? = null
         private var retries = 0
+        private val generation = AtomicLong(0)
+        @Volatile private var activeGen = 0L
 
         @Synchronized fun set(tok: String, activity: JSONObject) {
             pending = activity; idleClose?.cancel()
             if (ws == null || token != tok) { close(); token = tok; open() } else if (ready) send()
         }
 
-        /** Stop showing anything, and hang up after a few minutes of quiet. */
         @Synchronized fun clear() {
             pending = null
             if (ready) send()
@@ -210,36 +220,67 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
         @Synchronized fun stop() { pending = null; if (ready) send(); close() }
 
         private fun open() {
+            closed = false; ready = false
+            val gen = generation.incrementAndGet()
+            activeGen = gen
             val req = Request.Builder().url("wss://gateway.discord.gg/?v=9&encoding=json").build()
             ws = http.newWebSocket(req, object : WebSocketListener() {
-                override fun onMessage(webSocket: WebSocket, text: String) = onMessageFrom(webSocket, text)
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = lost(webSocket, code)
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = lost(webSocket, -1)
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (gen != activeGen) return
+                    onMsg(webSocket, text)
+                }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (gen != activeGen) return
+                    lost(webSocket, code)
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (gen != activeGen) return
+                    response?.close()
+                    lost(webSocket, response?.code ?: 4000)
+                }
             })
         }
 
-        @Synchronized private fun onMessageFrom(socket: WebSocket, text: String) {
+        @Synchronized private fun onMsg(socket: WebSocket, text: String) {
             if (socket !== ws) return
             val m = runCatching { JSONObject(text) }.getOrNull() ?: return
             if (!m.isNull("s")) seq = m.optInt("s")
             when (m.optInt("op")) {
-                10 -> { // hello: start the heartbeat, then identify with the access token
+                10 -> {
                     val every = m.getJSONObject("d").getLong("heartbeat_interval")
-                    heartbeat?.cancel()
-                    heartbeat = scope.launch {
+                    heartbeatJob?.cancel()
+                    heartbeatJob = scope.launch {
                         delay((every * Math.random()).toLong())
                         while (isActive) { beat(); delay(every) }
                     }
-                    socket.send(JSONObject().put("op", 2).put("d", JSONObject()
-                        .put("token", "Bearer $token")
-                        .put("intents", 0)
-                        .put("properties", JSONObject().put("os", "Android").put("browser", "Nocturne").put("device", "Nocturne"))
-                    ).toString())
+                    identify(socket)
                 }
                 0 -> if (m.optString("t") == "READY") { ready = true; retries = 0; _error.value = null; send() }
+                11 -> {} // heartbeat ack
                 1 -> beat()
-                7, 9 -> { close(); scope.launch { delay(2000); synchronized(this@Gateway) { if (pending != null && ws == null) open() } } }
+                7, 9 -> { close(); scope.launch { delay(2000); synchronized(this@GatewayPresence) { if (pending != null && ws == null) open() } } }
             }
+        }
+
+        private fun identify(socket: WebSocket) {
+            val caps = (1 shl 4) or (1 shl 5) or (1 shl 12) or (1 shl 16)
+            val intents = (1 shl 12) or (1 shl 18) or (1 shl 19) or (1 shl 22) or (1 shl 23) or (1 shl 27) or (1 shl 28) or (1 shl 29)
+
+            val d = JSONObject()
+                .put("capabilities", caps)
+                .put("intents", intents)
+                .put("token", "Bearer $token")
+                .put("properties", JSONObject()
+                    .put("os", "Android")
+                    .put("browser", "Nocturne")
+                    .put("device", "Android")
+                    .put("browser_user_agent", "Nocturne")
+                    .put("browser_version", "1.0")
+                    .put("client_version", "1.0")
+                    .put("client_build_number", 1)
+                    .put("native_build_number", 1)
+                    .put("release_channel", "unknown"))
+            socket.send(JSONObject().put("op", 2).put("d", d).toString())
         }
 
         @Synchronized private fun beat() { ws?.send(JSONObject().put("op", 1).put("d", seq ?: JSONObject.NULL).toString()) }
@@ -257,43 +298,71 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
                 code == 4004 -> { _error.value = "Discord turned down the connection. Disconnect and connect again." }
                 pending != null && retries < 6 -> {
                     val wait = 2000L shl retries++
-                    scope.launch { delay(wait); synchronized(this@Gateway) { if (pending != null && ws == null) open() } }
+                    scope.launch { delay(wait); synchronized(this@GatewayPresence) { if (pending != null && ws == null) open() } }
                 }
             }
         }
 
         private fun close() {
-            heartbeat?.cancel(); heartbeat = null
-            ws?.close(1000, null); ws = null
-            ready = false; seq = null
+            closed = true; ready = false
+            activeGen = generation.incrementAndGet()
+            heartbeatJob?.cancel(); heartbeatJob = null
+            ws?.close(1000, null); ws = null; seq = null
         }
     }
 
-    // ---------------------------------------------------------------- http
-    private class HttpError(val code: Int, body: String) : Exception("HTTP $code: ${body.take(200)}")
-
-    private fun postForm(url: String, fields: Map<String, String>): JSONObject {
-        val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-        http.newCall(Request.Builder().url(url).post(form).build()).execute().use { r ->
-            val body = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw HttpError(r.code, body)
-            return JSONObject(body)
-        }
+    // ---------------------------------------------------------------- http (using HttpURLConnection for OAuth, like YumaPlayer)
+    private fun exchangeCode(code: String, verifier: String): JSONObject {
+        return postFormRaw("https://discord.com/api/oauth2/token", mapOf(
+            "client_id" to APP_ID, "grant_type" to "authorization_code",
+            "code" to code, "redirect_uri" to REDIRECT, "code_verifier" to verifier))
     }
 
-    private fun getJson(url: String, token: String): JSONObject =
-        http.newCall(Request.Builder().url(url).header("Authorization", "Bearer $token").build()).execute().use { r ->
-            val body = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw HttpError(r.code, body)
-            JSONObject(body)
+    private fun refreshToken(refresh: String): JSONObject {
+        return postFormRaw("https://discord.com/api/oauth2/token", mapOf(
+            "client_id" to APP_ID, "grant_type" to "refresh_token", "refresh_token" to refresh))
+    }
+
+    private fun fetchUser(accessToken: String): JSONObject {
+        val conn = (URL("https://discord.com/api/v10/users/@me").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 12000; readTimeout = 12000
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Accept", "application/json")
         }
+        return conn.readJsonResponse()
+    }
+
+    private fun postFormRaw(url: String, params: Map<String, String>): JSONObject {
+        val body = params.entries.joinToString("&") { (k, v) -> "${enc(k)}=${enc(v)}" }
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 12000; readTimeout = 12000; doOutput = true
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            setRequestProperty("Accept", "application/json")
+        }
+        conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        return conn.readJsonResponse()
+    }
+
+    private fun HttpURLConnection.readJsonResponse(): JSONObject {
+        val status = responseCode
+        val stream = if (status in 200..299) inputStream else errorStream
+        val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        disconnect()
+        if (status !in 200..299) throw IOException("Discord HTTP $status: ${text.take(200)}")
+        return JSONObject(text)
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     companion object {
         val APP_ID: String = BuildConfig.DISCORD_APP_ID
         val REDIRECT = "discord-$APP_ID:/authorize/callback"
         private val rng = SecureRandom()
-        fun random(bytes: Int): String = ByteArray(bytes).also { rng.nextBytes(it) }.let { Base64.encodeToString(it, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING) }
+        fun randomUrlSafe(bytes: Int): String = ByteArray(bytes).also { rng.nextBytes(it) }.let {
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it)
+        }
         fun challenge(verifier: String): String =
-            Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
     }
 }

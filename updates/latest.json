@@ -1,11 +1,11 @@
 {
- "versionName": "3.1.0",
- "versionCode": 30100,
- "url": "releases/nocturne-3.1.0.apk",
- "size": 4025599,
- "sha256": "4f275a8379ec6ef160e9de41279e6d68771ab0af8cadbdb7baced202297e6a22",
- "notes": "- Discord: show what you're playing on your Discord profile (Settings > Discord > Connect). Shows the song, artist, cover and time; clears when you pause.\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "versionName": "3.1.1",
+ "versionCode": 30101,
+ "url": "releases/nocturne-3.1.1.apk",
+ "size": 4025711,
+ "sha256": "9d80b84ab9a08336c0a41d16f89f62865069c4473dbfaa114aac98ed1972b08c",
+ "notes": "- Discord: fixed sign-in getting stuck loading after authorization\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-17T14:18:59Z"
+ "published": "2026-12-17T15:33:07Z"
 }

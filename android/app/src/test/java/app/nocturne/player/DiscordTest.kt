@@ -18,7 +18,7 @@ class DiscordTest {
     }
 
     @Test fun randomIsUrlSafeAndLongEnough() {
-        val v = Discord.random(48)
+        val v = Discord.randomUrlSafe(48)
         assertTrue(v.matches(Regex("[A-Za-z0-9_-]{43,128}")))   // RFC 7636: 43-128 unreserved characters
     }
 
