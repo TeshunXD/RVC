@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 class DiscordTest {
     /** The PKCE example from RFC 7636, appendix B. */
     @Test fun pkceChallenge() {
-        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Discord.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWjVXjXk"))
+        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Discord.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r-wW1gFWjVXjXk"))
     }
 
     @Test fun randomIsUrlSafeAndLongEnough() {
