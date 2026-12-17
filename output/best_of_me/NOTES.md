@@ -6,4 +6,4 @@ Lil Uzi everywhere except original-lead spots: 0:51.7-0:52.7, 0:54.7-0:55.5, 1:0
 Uzi ends at 3:41.15, original lead after (OG, not de-echoed).
 Removed echo (-22.1 vs dry -13.0 LUFS) goes to backing under Uzi sections.
 Uzi matched to the original singer's level per section, then +3 dB push. 120 ms crossfades.
-Master: pure gain only (no limiter, no clipper), true peak -1.0 dBTP, -15.4 LUFS.
+Master: EQ-enhanced stems (lead: HP 90, -2.5 dB @600, +1.5 dB @3k; backing: HP 90, -1.5 dB @600; beat: unchanged), then pure gain to -1.0 dBTP (no limiter, no clipper), -15.1 LUFS.

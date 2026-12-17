@@ -13,4 +13,4 @@ Source stems: Homicide (feat. Playboi Carti). Album: Ascension, track 10. Models
 
 Removed echo (-25.9 vs dry -11.9 LUFS) goes to backing under model sections only.
 Each model matched to the original singer's level (no extra push). 120 ms crossfades.
-Master: pure gain only (no limiter, no clipper), true peak -1.0 dBTP, -15.3 LUFS.
+Master: EQ-enhanced stems (lead: HP 90, -1 dB @300, +1 dB @3k; backing: HP 90; beat: -1 dB @300), then pure gain to -1.0 dBTP (no limiter, no clipper), -15.7 LUFS.
