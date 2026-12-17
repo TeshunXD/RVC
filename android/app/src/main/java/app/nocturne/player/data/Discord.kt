@@ -60,7 +60,7 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
             .appendQueryParameter("client_id", APP_ID)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("redirect_uri", REDIRECT)
-            .appendQueryParameter("scope", "openid identify sdk.social_layer_presence")
+            .appendQueryParameter("scope", "identify")
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge(verifier))
             .appendQueryParameter("code_challenge_method", "S256")
