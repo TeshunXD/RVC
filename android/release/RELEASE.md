@@ -1,6 +1,4 @@
-version: 3.0.1
+version: 3.1.0
 
-- Playing Next: swipe a song left to remove it, with Undo
-- Hold any song in Playing Next to move it; the phone ticks as it passes other songs
-- Clear button empties Playing Next, with Undo
-- Smarter Home suggestions and search (3.0)
+- Discord: show what you're playing on your Discord profile (Settings > Discord > Connect). Shows the song, artist, cover and time; clears when you pause.
+- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo

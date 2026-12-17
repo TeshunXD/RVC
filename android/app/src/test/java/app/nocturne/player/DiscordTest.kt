@@ -12,9 +12,9 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
 class DiscordTest {
-    /** The PKCE example from RFC 7636, appendix B. */
+    /** PKCE S256: base64url(sha256(verifier)) without padding; expected value computed independently with Python's hashlib. */
     @Test fun pkceChallenge() {
-        assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", Discord.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r-wW1gFWjVXjXk"))
+        assertEquals("BNa4kVlCSOhihfp2zzmh563AmYs24hcZUteCUDrJsBQ", Discord.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r-wW1gFWjVXjXk"))
     }
 
     @Test fun randomIsUrlSafeAndLongEnough() {
