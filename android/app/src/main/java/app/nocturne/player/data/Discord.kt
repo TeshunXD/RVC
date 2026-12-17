@@ -79,7 +79,12 @@ class Discord(private val ctx: Context, private val prefs: Prefs, private val sc
         prefs.set(Prefs.K.discordPending, null)
         val code = uri.getQueryParameter("code")
         when {
-            uri.getQueryParameter("error") != null -> { _error.value = "Discord sign-in was cancelled"; false }
+            uri.getQueryParameter("error") != null -> {
+                val err = uri.getQueryParameter("error")
+                val desc = uri.getQueryParameter("error_description")
+                _error.value = "Discord: ${desc ?: err}"
+                false
+            }
             pending == null || code == null || uri.getQueryParameter("state") != pending.optString("state") -> {
                 _error.value = "Discord sign-in didn't match. Try again."; false
             }
