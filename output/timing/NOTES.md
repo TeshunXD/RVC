@@ -17,4 +17,4 @@ Album: Ascension, track 11. Models: Lil Uzi (LilUziRVC2 400e) and JAH (JAH e520)
 
 Removed echo (-31.9 vs dry -16.1 LUFS) goes to backing under model sections only.
 Each model matched to the original singer's level (no extra push). 120 ms crossfades.
-Master: peak soft clipper, no limiter, -8.0 LUFS.
+Master: pure gain only (no limiter, no clipper), true peak -1.0 dBTP, -12.9 LUFS.

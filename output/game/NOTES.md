@@ -15,4 +15,4 @@ Source: Łee - Game. Model: Lil Uzi (LilUziRVC2 400e, converted in pieces).
 
 De-echo clean (echo -40.2 vs dry -17.7 LUFS); removed echo goes to backing under Uzi sections only.
 Lil Uzi matched to the original singer's level per section, then +3 dB push. 120 ms crossfades.
-Master: peak soft clipper, no limiter, -7.9 LUFS (same as original).
+Master: pure gain only (no limiter, no clipper), true peak -1.0 dBTP, -12.9 LUFS.

@@ -11,4 +11,4 @@ Source: TopConniver - How Much I Spent. Album: Ascension, track 5. Model: Lil Uz
 
 De-echo clean (echo -29.2 vs dry -10.7 LUFS); removed echo goes to backing under Uzi sections only.
 Uzi matched to the original singer's level (+11.5 / +11.7 dB). 120 ms crossfades.
-Master: peak soft clipper, no limiter, -7.9 LUFS (same as original).
+Master: pure gain only (no limiter, no clipper), true peak -1.0 dBTP, -14.9 LUFS.
