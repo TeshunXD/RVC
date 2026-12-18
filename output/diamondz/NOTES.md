@@ -14,4 +14,5 @@ Source: Guny - Diamondz ft. Misfortune (Prod. Dreamz). Model: Lil Uzi (LilUziRVC
 De-echo clean (echo -34.9 vs dry -16.7 LUFS); removed echo goes to backing under Uzi sections only.
 Lil Uzi matched to the original singer's level per section, then +3 dB push. 120 ms crossfades.
 Vocal fitted around the beat hits in both the model and the original-lead parts, so the mix never peaks higher than the plain stems do (mix_fit.py; short dips, beat untouched).
-Master: EQ-enhanced stems (lead: HP 90, -2 dB @800, +1 dB @3.5k, +1.5 dB shelf above 9k; backing: HP 90, -1 dB @800, +1 dB air; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.9 LUFS (was -13.9).
+Backing hits trimmed where backing + beat peaked above the plain stems (back_fit.py, short dips, beat untouched).
+Master: EQ-enhanced stems (lead: HP 90, -2 dB @800, +1 dB @3.5k, +1.5 dB shelf above 9k; backing: HP 90, -1 dB @800, +1 dB air; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.7 LUFS (was -13.9).

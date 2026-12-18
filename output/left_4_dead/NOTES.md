@@ -6,4 +6,5 @@ Lil Uzi: 0:20.0-0:21.8, 0:22.7-0:48.0, 0:58.7-1:01.6, 1:03.4-1:06.5, 1:08.0-1:11
 Original lead (OG, not de-echoed) everywhere else. Removed echo (-20.0 vs dry -14.0 LUFS) goes to backing under Uzi sections.
 Uzi matched to the original singer's level in every section, then +3 dB push. 120 ms crossfades.
 Vocal fitted around the beat hits in both the model and the original-lead parts, so the mix never peaks higher than the plain stems do (mix_fit.py; short dips, beat untouched).
-Master: EQ-enhanced stems (lead: HP 90, -2 dB @600, +2 dB @5k; backing: HP 90, -1.5 dB @600, +1 dB @5k; beat: -1 dB @280), then pure gain to -1.0 dBTP (no limiter, no clipper), -11.1 LUFS (was -11.4).
+Backing hits trimmed where backing + beat peaked above the plain stems (back_fit.py, short dips, beat untouched).
+Master: EQ-enhanced stems (lead: HP 90, -2 dB @600, +2 dB @5k; backing: HP 90, -1.5 dB @600, +1 dB @5k; beat: -1 dB @280), then pure gain to -1.0 dBTP (no limiter, no clipper), -11.2 LUFS (was -11.2; unchanged, the true peak is set by vocal + beat, not the backing).
