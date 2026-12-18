@@ -15,4 +15,5 @@ Source: Łee - Game. Model: Lil Uzi (LilUziRVC2 400e, converted in pieces).
 
 De-echo clean (echo -40.2 vs dry -17.7 LUFS); removed echo goes to backing under Uzi sections only.
 Lil Uzi matched to the original singer's level per section, then +3 dB push. 120 ms crossfades.
-Master: EQ-enhanced stems (lead: HP 90, -2 dB @1.2k, +1 dB @4k, +1.5 dB air; backing: HP 90, -1.5 dB @1.2k; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -12.3 LUFS.
+Converted vocals fitted around the beat hits so the mix never peaks higher than the plain stems do (mix_fit.py; converted vocal only, short dips).
+Master: EQ-enhanced stems (lead: HP 90, -2 dB @1.2k, +1 dB @4k, +1.5 dB air; backing: HP 90, -1.5 dB @1.2k; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -12.3 LUFS (was -12.3).

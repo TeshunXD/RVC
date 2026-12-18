@@ -5,8 +5,10 @@ usage: mix_fit.py WORKDIR "layout"   (reads enh_lead/back/inst, rewrites enh_lea
 import sys, numpy as np, soundfile as sf
 from scipy.ndimage import maximum_filter1d, uniform_filter1d
 W, spec = sys.argv[1], sys.argv[2]; sr = 44100
+import os, shutil
 rd = lambda k: sf.read(f"{W}/{k}.wav", always_2d=True)[0]
-V, B, I = rd("enh_lead"), rd("enh_back"), rd("enh_inst")
+if not os.path.exists(f"{W}/enh_lead_prefit.wav"): shutil.copy(f"{W}/enh_lead.wav", f"{W}/enh_lead_prefit.wav")
+V, B, I = rd("enh_lead_prefit"), rd("enh_back"), rd("enh_inst")   # always fit from the unfitted vocal
 L0, B0, I0 = rd("lead"), rd("backing"), rd("inst")
 n = min(map(len, [V, B, I, L0, B0, I0])); V, B, I = V[:n], B[:n], I[:n]
 C = np.abs(L0[:n] + B0[:n] + I0[:n]).max()          # highest peak the plain stems reach

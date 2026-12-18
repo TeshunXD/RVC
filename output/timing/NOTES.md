@@ -17,4 +17,5 @@ Album: Ascension, track 11. Models: Lil Uzi (LilUziRVC2 400e) and JAH (JAH e520)
 
 Removed echo (-31.9 vs dry -16.1 LUFS) goes to backing under model sections only.
 Each model matched to the original singer's level (no extra push). 120 ms crossfades.
-Master: EQ-enhanced stems (lead: HP 90, -1 dB @1.2k, -2 dB @3k (de-harsh), +1.5 dB air; backing: HP 90; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.2 LUFS.
+Converted vocals fitted around the beat hits so the mix never peaks higher than the plain stems do (mix_fit.py; converted vocal only, short dips).
+Master: EQ-enhanced stems (lead: HP 90, -1 dB @1.2k, -2 dB @3k (de-harsh), +1.5 dB air; backing: HP 90; beat: +1 dB air above 10k), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.2 LUFS (was -13.2).
