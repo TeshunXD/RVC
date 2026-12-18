@@ -1,4 +1,4 @@
-// Cloudflare Pages (nocturne-music.pages.dev): the static site is served by Pages; accounts,
+// Cloudflare Pages (nocturnemusic.pages.dev): the static site is served by Pages; accounts,
 // app updates, the Discord relay and the music (which needs byte-range seeking) are answered by the Worker.
 const WORKER = "https://nocturne.teshunellison9.workers.dev";
 
