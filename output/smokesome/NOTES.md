@@ -39,9 +39,9 @@ Pitch fix (deep parts). The singer's normal register here is about 185 Hz in the
 Everything else was already in the normal range and is unchanged. Joins use 30 ms crossfades.
 
 Removed echo goes to backing under model sections only.
-Each section matched to the original singer's level (no extra push): +4.9, +3.7, +4.9, +5.4, +5.7, +6.3, +5.3 dB; every 10 s within ±1.2 dB of the original singer. 120 ms crossfades.
+Each section matched to the original singer's level, then pushed +2 dB (Uzi sounded low at an exact match). 120 ms crossfades.
 Converted vocal fitted around the beat hits so the mix never peaks higher than the plain stems do (mix_fit.py; converted vocal only, short dips on 0.29% of the song). Backing checked too (back_fit.py; no dips needed).
-Master: EQ-enhanced stems (lead: HP 90, -1 dB @300, +1 dB @3k; backing: HP 90; beat: untouched), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.5 LUFS. MP3 true peak -1.01 dBTP.
-The supplied stems already sum to a peak above 0 dBFS (+1.15 dB, true peak about +1.4; they come from a limited master at -11.0 LUFS), so a clean -1 dBTP meant 2.35 dB of gain reduction. That is why it sits about 2.5 dB under the original.
+Master: EQ-enhanced stems (lead: HP 90, -1 dB @300, +1 dB @3k; backing: HP 90; beat: untouched), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.0 LUFS. MP3 true peak -1.0 dBTP.
+The supplied stems already sum to a peak above 0 dBFS (+1.15 dB, true peak about +1.4; they come from a limited master at -11.0 LUFS), so a clean -1 dBTP meant 2.6 dB of gain reduction. That is why it sits about 2.5 dB under the original.
 
 Stems (at the master's gain, -2.35 dB): stem_lead_uzi.flac (final processed Uzi lead), stem_backing.flac (backing + removed echo), stem_inst.flac.
