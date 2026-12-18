@@ -238,7 +238,7 @@ const DISCORD_APP_ID = "1583122631429988518";
 async function discordToken(b, origin) {
   const form = new URLSearchParams({ client_id: DISCORD_APP_ID });
   if (b.grant_type === "authorization_code") {
-    if (b.redirect_uri !== origin + "/player/") return fail(400, "Bad redirect");
+    if (![origin, "https://nocturne-music.pages.dev"].some((o) => b.redirect_uri === o + "/player/")) return fail(400, "Bad redirect");
     for (const k of ["grant_type", "code", "code_verifier", "redirect_uri"]) {
       if (typeof b[k] !== "string" || b[k].length > 512) return fail(400, "Bad request");
       form.set(k, b[k]);
