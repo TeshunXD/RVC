@@ -116,7 +116,7 @@ class Catalog(private val ctx: Context, private val db: NocturneDb) {
                     uri = abs(t.getString("src"), base)!!,
                     losslessUri = abs(t.optString("lossless").takeIf { it.isNotBlank() && it != "null" }, base),
                     lufs = t.optDouble("lufs").takeIf { !it.isNaN() },
-                    artUri = abs(albumImg, base),
+                    artUri = abs(t.optJSONObject("cover")?.optString("image")?.takeIf { it.isNotBlank() } ?: albumImg, base),
                     source = "catalog",
                     trackNo = t.optInt("track", 0).takeIf { it > 0 },
                     year = null,

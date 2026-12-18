@@ -33,7 +33,7 @@ def main():
     for name in ["index.html", "styles.css", "manifest.webmanifest", "icon-512.png", "apple-touch-icon.png", "favicon.png", "cover.jpg"]:
         shutil.copy2(ROOT / "player" / name, player / name)
     shutil.copytree(ROOT / "player" / "js", player / "js")
-    for extra in ("artists", "albums"):
+    for extra in ("artists", "albums", "covers"):
         if (ROOT / "player" / extra).exists():
             shutil.copytree(ROOT / "player" / extra, player / extra)
 

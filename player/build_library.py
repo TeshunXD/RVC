@@ -147,6 +147,17 @@ def version(path):
     return h.hexdigest()[:10]
 
 
+def song_cover(mp3):
+    """player/covers/<Album>/<file name>.jpg|png: a cover for one song instead of its album's."""
+    for ext in (".jpg", ".jpeg", ".png", ".webp"):
+        img = Path(__file__).resolve().parent / "covers" / mp3.parent.name / (mp3.stem + ext)
+        if img.exists():
+            raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(img), "-vf", "scale=1:1:flags=area",
+                                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+            return {"image": "covers/" + urllib.parse.quote(mp3.parent.name) + "/" + urllib.parse.quote(img.name), "rgb": list(raw[:3])}
+    return None
+
+
 def main():
     tracks = []
     for mp3 in sorted(MUSIC.rglob("*.mp3")):
@@ -175,6 +186,7 @@ def main():
             "comment": tags.get("comment"),
             "lyrics": lyrics_for(mp3),
             "track": track_no(tags),
+            "cover": song_cover(mp3),
         })
         print(f"  {title}  ({dur:.0f}s, {tracks[-1]['lufs']} LUFS)")
     # a featured name written in other letter case ("slicer") is the same artist as "Slicer"

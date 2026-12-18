@@ -133,7 +133,8 @@ function albumArt(name) {
   const title = t?.single ? t.name : name;
   return cover("album:" + name, { title, subtitle: t?.artist });
 }
-const trackArt = (t) => (t.pic ? t.pic : albumArt(t.album));
+const songCover = (c) => { const rgb = c.rgb || [80, 80, 80]; return { url: c.image, rgb, color: `rgb(${rgb.join(",")})` }; };
+const trackArt = (t) => (t.pic ? t.pic : t.cover ? songCover(t.cover) : albumArt(t.album));
 let artistPics = {}, albumPics = {};
 // your own edits win over the .lrc that ships next to the song
 const lyricsFor = (t) => (t ? catalog.lyrics?.[t.id] ?? t.lyrics ?? "" : "");
