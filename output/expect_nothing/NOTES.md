@@ -9,5 +9,5 @@ Source stems: Expect Nothing (feat. Calboy). Album: Ascension, track 2. Model: L
 
 Removed echo (-30.0 vs dry -15.1 LUFS) goes to backing under the Uzi section.
 Uzi matched to the original singer's level (no extra push). 120 ms crossfades.
-Converted vocals fitted around the beat hits so the mix never peaks higher than the plain stems do (mix_fit.py; converted vocal only, short dips).
-Master: EQ-enhanced stems (lead: HP 90, -1.5 dB @280, +1.5 dB @4k, +1.5 dB air; backing: HP 90, -2 dB @280, +1 dB air, 1.2x width; beat: -2 dB @320, -0.5 dB @2.5k, +1 dB air), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.9 LUFS (was -15.6).
+Vocal fitted around the beat hits in both the model and the original-lead parts, so the mix never peaks higher than the plain stems do (mix_fit.py; short dips, beat untouched).
+Master: EQ-enhanced stems (lead: HP 90, -1.5 dB @280, +1.5 dB @4k, +1.5 dB air; backing: HP 90, -2 dB @280, +1 dB air, 1.2x width; beat: -2 dB @320, -0.5 dB @2.5k, +1 dB air), then pure gain to -1.0 dBTP (no limiter, no clipper), -13.1 LUFS (was -13.9).
