@@ -1,28 +1,37 @@
 # Laylow
 Album: Ascension (track number to be set later).
 Source stems: Laylow by GoVanni (prod. Noevdv x Kabe) — lead vocals, backing vocals, instrumental, plus all-vocals and the original mix (the all-vocals stem was not used). All stems line up with the original mix (no offset), 2:45.0 long.
-Voice: Lil Uzi (400 epochs), converted from the de-echoed lead in pieces of about 15 – 20 s; every piece checked. Whole lead converted (no cutouts given).
+Voice: Lil Uzi (400 epochs), converted from the de-echoed lead in pieces of about 15 – 20 s; every piece checked. Your cutouts use the original lead; Uzi ends at 2:42.3.
 
 | Time | Vocal |
 |---|---|
-| 0:00 – 0:08.15 | original lead (no lead vocal) |
-| 0:08.15 – 0:09.85 | Lil Uzi |
-| 0:09.85 – 0:13.15 | original lead (gap, only echo tail) |
-| 0:13.15 – 0:45.9 | Lil Uzi |
-| 0:45.9 – 0:47.1 | original lead (gap) |
-| 0:47.1 – 1:16.5 | Lil Uzi |
-| 1:16.5 – 1:18.3 | original lead (gap) |
-| 1:18.3 – 1:23.25 | Lil Uzi |
-| 1:23.25 – 1:24.95 | original lead (gap) |
-| 1:24.95 – 2:43.65 | Lil Uzi |
-| 2:43.65 – end | original lead (no lead vocal) |
+| 0:00 – 0:18.5 | original lead |
+| 0:18.5 – 0:29.2 | Lil Uzi |
+| 0:29.2 – 0:29.8 | original lead |
+| 0:29.8 – 0:42.7 | Lil Uzi |
+| 0:42.7 – 0:47.9 | original lead |
+| 0:47.9 – 1:11.95 | Lil Uzi |
+| 1:11.95 – 1:14.5 | original lead |
+| 1:14.5 – 1:15.85 | Lil Uzi |
+| 1:15.85 – 1:18.4 | original lead |
+| 1:18.4 – 1:19.8 | Lil Uzi |
+| 1:19.8 – 1:25.5 | original lead |
+| 1:25.5 – 1:27.1 | Lil Uzi |
+| 1:27.1 – 1:34.1 | original lead |
+| 1:34.1 – 1:44.5 | Lil Uzi |
+| 1:44.5 – 1:45.1 | original lead |
+| 1:45.1 – 2:42.3 | Lil Uzi |
+| 2:42.3 – end | original lead |
 
 Uzi sections (give corrections against these):
-- 0:08.15 – 0:09.85
-- 0:13.15 – 0:45.9
-- 0:47.1 – 1:16.5
-- 1:18.3 – 1:23.25
-- 1:24.95 – 2:43.65
+- 0:18.5 – 0:29.2
+- 0:29.8 – 0:42.7
+- 0:47.9 – 1:11.95
+- 1:14.5 – 1:15.85
+- 1:18.4 – 1:19.8
+- 1:25.5 – 1:27.1
+- 1:34.1 – 1:44.5
+- 1:45.1 – 2:42.3
 
 Pieces redone: the intro line 0:08.15 – 0:09.85 came out silent on its own (and with a shifted window), so it was converted joined with the next phrase (0:08.15 – 0:29.5) and spliced in at 0:11.5. Two short words that came out weak were redone with longer windows: 1:18.3 – 1:23.25 (joined with 1:24.95 – 1:30) and 2:02.2 – 2:03.4 (2:02.7 – 2:03.1 is still a little soft). Splices sit in silent gaps, 30 ms crossfades.
 
@@ -32,7 +41,7 @@ De-echo: stereo de-echo in 5 pieces (0:07.6 – 0:41.1, 0:39.1 – 1:12.6, 1:10.
 
 Levels: this lead has a very wide range between the loud hooks and the quiet lines (about 24 dB). The converted voice (and the vocal chain's compressor) evened that out, which left the quiet lines up to 10 dB too loud next to the hooks. So the Uzi vocal's slow level contour (0.5 s) was brought back to the original lead's, and single words that were more than 4 dB off were pulled back. Then each section was matched to the original singer's level and pushed +2 dB (Uzi sounded low at an exact match): +7.9, +8.0, +8.1, +8.4, +8.2 dB. Per 10 s and per 2 s windows, everything is within 3 dB of original singer +2 dB (10 s windows within -0.3/+0.6 dB). 120 ms crossfades.
 Converted vocal fitted around the beat hits so the mix never peaks higher than the plain stems do (mix_fit.py; converted vocal only, short dips on 2.7% of the song, deepest -7.7 dB for a few ms). Backing checked too (back_fit.py; no dips needed).
-Master: EQ-enhanced stems (lead: HP 90, -1 dB @300, +1 dB @3k; backing: HP 90; beat: untouched), then pure gain to -1.0 dBTP (no limiter, no clipper), -11.8 LUFS. MP3 true peak -1.09 dBTP (encoded 0.1 dB quieter so it stays under -1).
+Master: EQ-enhanced stems (lead: HP 90, -1 dB @300, +1 dB @3k; backing: HP 90; beat: untouched), then pure gain to -1.0 dBTP (no limiter, no clipper), -11.8 LUFS. MP3 true peak -1.0 dBTP.
 The supplied stems already sum to a peak above 0 dBFS (+2.45 dB, true peak about +2.6; they come from a limited master at -7.9 LUFS), so a clean -1 dBTP meant 4.0 dB of gain reduction. That is why it sits about 4 dB under the original.
 
 Stems (at the master's gain, -4.01 dB): stem_lead_uzi.flac (final processed lead: Uzi sections + original lead in the gaps), stem_backing.flac (backing + removed echo), stem_inst.flac.
