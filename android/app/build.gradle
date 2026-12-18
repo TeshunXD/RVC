@@ -34,8 +34,8 @@ android {
         targetSdk 35
         versionCode vCode
         versionName vName
-        buildConfigField "String", "UPDATE_MANIFEST", "\"https://nocturne.teshunellison9.workers.dev/updates/latest.json\""
-        buildConfigField "String", "SITE", "\"https://nocturne.teshunellison9.workers.dev\""
+        buildConfigField "String", "UPDATE_MANIFEST", "\"https://nocturnemusic.pages.dev/updates/latest.json\""
+        buildConfigField "String", "SITE", "\"https://nocturnemusic.pages.dev\""
         buildConfigField "String", "CATALOG", "\"https://raw.githubusercontent.com/teshunxd/rvc/refs/heads/claude/dazzling-bohr-1wtejy/player/library.json\""
         buildConfigField "String", "UPDATE_CHANNEL", "\"stable\""
         // Nocturne's Discord application (public id, not a secret): sign-in and "Listening to" on your profile

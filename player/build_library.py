@@ -22,7 +22,7 @@ BINS = 160
 
 
 # The site's address, so the Android app (served from 127.0.0.1) can reach the account API.
-API = "https://nocturne.teshunellison9.workers.dev"
+API = "https://nocturnemusic.pages.dev"
 
 RETIRED_FOLDERS = set()
 # Songs kept private (files stay in Music/): teshun's old singles, and Halftone's old tracks.

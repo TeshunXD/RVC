@@ -6,7 +6,10 @@ import { handleUpdates } from "./updates.js";
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url), path = url.pathname;
+    // the site moved to Pages; people opening the old address are sent there
+    if (url.hostname.endsWith(".workers.dev") && /^\/(player\/(index\.html)?)?$/.test(path) && !url.searchParams.has("code"))
+      return Response.redirect("https://nocturnemusic.pages.dev" + (path === "/" ? "/player/" : path) + url.search, 301);
     if (path.startsWith("/api/")) return handleApi(request, env);
     if (path.startsWith("/updates/")) return handleUpdates(request, env);
     const range = request.headers.get("Range");

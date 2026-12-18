@@ -1,11 +1,11 @@
 {
- "versionName": "3.2.0",
- "versionCode": 30200,
- "url": "releases/nocturne-3.2.0.apk",
+ "versionName": "3.2.1",
+ "versionCode": 30201,
+ "url": "releases/nocturne-3.2.1.apk",
  "size": 4288247,
- "sha256": "5e35302e424185fb743b968c2787f7d490e762791519f411f2486d3997e410f7",
- "notes": "- New app icon (full cover, no longer zoomed in)\n- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "sha256": "1f37655fe7876ab035170e059afbbd5f14fd8cec4b0fa9495a49c23e1783d667",
+ "notes": "- Uses the new address, nocturnemusic.pages.dev\n- New app icon (full cover, no longer zoomed in)\n- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-17T17:37:53Z"
+ "published": "2026-12-18T00:50:59Z"
 }

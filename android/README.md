@@ -59,7 +59,7 @@ Nocturne updates from its own server, not the Play Store:
 
 ```
 R2 bucket  nocturne-updates           (served read-only by the Worker, worker/updates.js)
-  latest.json                         -> https://nocturne.teshunellison9.workers.dev/updates/latest.json
+  latest.json                         -> https://nocturnemusic.pages.dev/updates/latest.json
   latest-<channel>.json               optional other channels (e.g. beta)
   releases/nocturne-2.0.0.apk         immutable: a version is never overwritten
   releases/nocturne-2.0.1.apk
@@ -72,7 +72,7 @@ R2 bucket  nocturne-updates           (served read-only by the Worker, worker/up
   "versionName": "2.0.1",
   "versionCode": 20001,
   "channel": "stable",
-  "url": "https://nocturne.teshunellison9.workers.dev/updates/releases/nocturne-2.0.1.apk",
+  "url": "https://nocturnemusic.pages.dev/updates/releases/nocturne-2.0.1.apk",
   "size": 2890788,
   "sha256": "e6925b97…",
   "notes": "- What changed",
