@@ -1,11 +1,11 @@
 {
- "versionName": "3.2.2",
- "versionCode": 30202,
- "url": "releases/nocturne-3.2.2.apk",
- "size": 4288247,
- "sha256": "11c83b88dd2f2fdec1ef433666ebafa5f1c06561becc1516efca56a48819537b",
- "notes": "- Songs can have their own cover (Smokesome)\n- Uses the new address, nocturnemusic.pages.dev\n- New app icon (full cover, no longer zoomed in)\n- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "versionName": "3.3.0",
+ "versionCode": 30300,
+ "url": "releases/nocturne-3.3.0.apk",
+ "size": 4288243,
+ "sha256": "22da6f5730f8aed41b2f51561d40347127ad54c6f8afd8ff14c55fa794d6612a",
+ "notes": "- New artist: jaytune, with his single Heavy Shoulders\n- Artist pages can show a bio\n- Songs can have their own cover (Smokesome)\n- Uses the new address, nocturnemusic.pages.dev\n- New app icon (full cover, no longer zoomed in)\n- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-18T06:30:54Z"
+ "published": "2026-12-22T05:22:29Z"
 }
