@@ -135,11 +135,16 @@ def track_no(tags):
 
 
 def added(path):
-    out = subprocess.run(
-        ["git", "log", "--follow", "--diff-filter=A", "--format=%aI", "--",
-         str(path.relative_to(ROOT))], cwd=ROOT, capture_output=True, text=True).stdout
-    lines = out.strip().splitlines()
-    return lines[-1] if lines else None
+    """The day a song was first committed. Git's normal rename detection can mistake a new song for another
+    one that was removed, and return that one's date, so new songs need a near-identical file to count as a
+    rename. Songs from before 2026-12-22 keep the dates they were published with."""
+    def first(*opts):
+        lines = subprocess.run(
+            ["git", "log", "--follow", *opts, "--diff-filter=A", "--format=%aI", "--",
+             str(path.relative_to(ROOT))], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        return lines[-1] if lines else None
+    strict = first("-M95%")
+    return strict if strict and strict >= "2026-12-22" else first()
 
 
 def released(tags):
