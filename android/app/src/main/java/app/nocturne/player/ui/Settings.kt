@@ -168,6 +168,23 @@ fun SettingsScreen() {
         item { Group("Discord") }
         item { DiscordSection() }
 
+        // ---------------------------------------------------------------- songs
+        item { Group("Songs") }
+        item {
+            var busy by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("New songs load when you open the app.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(enabled = !busy, onClick = {
+                    busy = true
+                    app.scope.launch {
+                        val ok = try { g.catalog.fetch() } finally { busy = false }
+                        app.toast(if (ok) "Songs are up to date" else "Couldn't load the song list. Check your connection.")
+                    }
+                }, shape = RoundedCornerShape(50)) { Text(if (busy) "Refreshing" else "Refresh songs") }
+            }
+        }
+
         // ---------------------------------------------------------------- updates
         item { Group("App updates") }
         item { UpdatesSection() }

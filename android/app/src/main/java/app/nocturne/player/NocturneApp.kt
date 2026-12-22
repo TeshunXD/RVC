@@ -65,6 +65,7 @@ class Graph(val app: Application) {
 
     /** The app is on screen again. */
     fun shown() = scope.launch {
+        if (!starting) scope.launch { if (catalog.fetch(60_000)) account.refreshOverrides() } // new songs; startup does its own
         social.refreshStats(60_000)
         runCatching { social.send() }
         if (account.user.value != null && social.mine.value == null) runCatching { social.loadMine() }

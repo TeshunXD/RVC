@@ -54,25 +54,42 @@ class HttpError(val code: Int, body: String) : IOException("HTTP $code ${body.ta
  * The Nocturne song list (player/library.json on GitHub). Songs stream from there; nothing is
  * bundled in the APK. The last copy is kept so the app opens and plays downloads offline.
  */
-class Catalog(private val ctx: Context, private val db: NocturneDb) {
+class Catalog(private val ctx: Context, private val db: NocturneDb, private val url: String = BuildConfig.CATALOG) {
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    /** When the list last came from the network (elapsed ms; 0 = not since the app started). */
+    @Volatile private var fetchedAt = 0L
     private val cacheFile get() = File(ctx.filesDir, "catalog.json")
     var siteApi: String = BuildConfig.SITE; internal set
 
     /** Refresh from the network (falls back to the saved copy). Returns false when offline with no copy. */
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {
-        val text = try {
-            Http.get(BuildConfig.CATALOG).also { cacheFile.writeText(it) }
-        } catch (e: Exception) {
-            if (cacheFile.exists()) cacheFile.readText() else return@withContext false
-        }
-        apply(text)
-        true
+        if (fetch()) return@withContext true
+        if (!cacheFile.exists()) return@withContext false
+        runCatching { apply(cacheFile.readText()) }.isSuccess
+    }
+
+    /**
+     * Gets the newest list. Android keeps the app's process alive long after it leaves the screen, so this also
+     * runs whenever the app is opened again, not only when the process starts. Returns false if it couldn't, and
+     * then changes nothing. Skipped (true) if the last fetch is younger than [maxAge] ms.
+     */
+    suspend fun fetch(maxAge: Long = 0): Boolean = withContext(Dispatchers.IO) {
+        lock.lock()
+        try {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (maxAge > 0 && fetchedAt > 0 && now - fetchedAt < maxAge) return@withContext true
+            val text = Http.get(url)
+            apply(text) // a broken list fails here, before it can replace the saved copy
+            cacheFile.writeText(text)
+            fetchedAt = now
+            true
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false } finally { lock.unlock() }
     }
 
     suspend fun loadCached() = withContext(Dispatchers.IO) { if (cacheFile.exists()) runCatching { apply(cacheFile.readText()) } }
 
     private suspend fun apply(text: String) {
-        val parsed = parse(text, BuildConfig.CATALOG)
+        val parsed = parse(text, url)
         siteApi = parsed.api ?: BuildConfig.SITE
         db.tracks().upsert(parsed.tracks)
         db.tracks().deleteMissing("catalog", parsed.tracks.map { it.id })
