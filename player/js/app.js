@@ -7,6 +7,8 @@ import * as account from "./account.js";
 import { readTags } from "./tags.js";
 import * as disc from "./discover.js";
 import * as discord from "./discord.js";
+import * as social from "./social.js";
+import * as people from "./people.js";
 
 // Working name — change it here (and in index.html <title>).
 const APP_NAME = "Nocturne";
@@ -144,7 +146,7 @@ const artistArt = (name) => {
   const rgb = p.rgb || [80, 80, 80];
   return { url: p.image, rgb, color: `rgb(${rgb.join(",")})` };
 };
-const avatarInner = () => artistPics[USER] ? `<img src="${artistPics[USER].image}" alt="">` : `<span>${esc(USER[0]?.toUpperCase() || "Y")}</span>`;
+const avatarInner = () => social.pictureUrl(social.mine()) ? `<img src="${esc(social.pictureUrl(social.mine()))}" alt="">` : artistPics[USER] ? `<img src="${artistPics[USER].image}" alt="">` : `<span>${esc(USER[0]?.toUpperCase() || "Y")}</span>`;
 const likedArt = () => cover("liked", { kind: "liked", hue: hexHue(S.settings.accent) });
 const MIXES = {
   onrepeat: { name: "On Repeat", desc: "The songs you can't stop playing." },
@@ -190,7 +192,8 @@ function coll(key) {
       owner: f.artist, href: `#/album/${enc(arg)}`, sub: `${f.single ? "Single" : "Album"} • ${f.artist}` };
   }
   if (type === "artist") {
-    const list = tracks.filter((t) => artistsOf(t).includes(arg)).sort((a, b) => plays(b.id) - plays(a.id));
+    // most played by everyone first, then by you
+    const list = tracks.filter((t) => artistsOf(t).includes(arg)).sort((a, b) => (social.song(b)?.plays || 0) - (social.song(a)?.plays || 0) || plays(b.id) - plays(a.id));
     if (!list.length) return null;
     return { key, type, name: arg, kind: "Artist", ids: list.map((t) => t.id), art: artistArt(arg), href: `#/artist/${enc(arg)}`, sub: "Artist" };
   }
@@ -238,6 +241,7 @@ function coll(key) {
   if (type === "library") {
     return { key, type, name: "All songs", kind: "Library", ids: tracks.map((t) => t.id), art: cover("library", { title: "All songs" }), href: "#/songs", owner: USER };
   }
+  if (["chart", "top", "recap", "people"].includes(type)) return people.coll(type, arg);
   if (type === "rec") {
     const r = recShelf(arg);
     if (!r) return null;
@@ -284,6 +288,7 @@ function hideShelf(key, title) {
 function clearHistory() {
   S.plays = {}; S.recents = []; S.history = []; S.signals = {}; recsVer++;
   save(); refreshAll(); toast("History cleared");
+  social.forgetPlays().catch(() => toast("Cleared here. Your stats couldn't be cleared: check your connection and try again"));
 }
 /** How a song was left, kept on this device for suggestions: "skip", "complete" or "replay". */
 function signal(id, kind) {
@@ -299,6 +304,25 @@ function leavingCurrent(opts = {}) {
   signal(Q.current, disc.leaving({ ...opts, counted: ui.countedPlay, heardSec: engine.currentTime || 0,
     durationSec: engine.duration || byId.get(Q.current)?.duration || 0 }));
 }
+// How long the playing song has really been heard. Jumping ahead doesn't count, so a play is 30 s of listening.
+let meter = { id: null, heard: 0, pos: 0, wall: 0, at: 0, sent: 0 };
+/** Another play begins (a new song, or the same one again): send how long the last one was heard. */
+function newPlay() {
+  if (meter.at && meter.heard > meter.sent + 5) social.notePlay(meter.id, meter.at, meter.heard * 1000);
+  meter = { id: null, heard: 0, pos: 0, wall: 0, at: 0, sent: 0 };
+  ui.countedPlay = false;
+}
+function listen() {
+  const pos = engine.currentTime, wall = Date.now();
+  if (meter.id !== Q.current) Object.assign(meter, { id: Q.current, heard: 0, at: 0, sent: 0 });
+  else {
+    const d = pos - meter.pos;
+    if (d > 0 && d <= ((wall - meter.wall) / 1000) * (engine.speed || 1) * 1.25 + 0.5) meter.heard += d;
+  }
+  meter.pos = pos; meter.wall = wall;
+}
+// closing the page: the listening time so far goes along with the plays still waiting (social.js sends them)
+window.addEventListener("pagehide", () => { if (meter.at && meter.heard > meter.sent + 5) { meter.sent = meter.heard; social.notePlay(meter.id, meter.at, meter.heard * 1000); social.sendPlays({ keepalive: true }); } });
 const avoidInMixes = (id) => S.dismissed.includes(id) || disc.skipsMuch(S.signals, plays, id);
 
 /* ------------------------------------------------------------------ search */
@@ -320,7 +344,7 @@ function sourceLabel(t) {
 const curTrack = () => byId.get(Q.current) || null;
 
 function touchRecent(key) {
-  if (!key || key.startsWith("search:")) return;
+  if (!key || /^(search:|chart$|top:|recap:|people:)/.test(key)) return;
   S.recents = [{ key, at: new Date().toISOString() }, ...S.recents.filter((r) => r.key !== key)].slice(0, 30);
 }
 
@@ -349,7 +373,7 @@ function startTrack(id, fromUser, { crossfade = false, autoplay = true, startAt 
   if (!t) return;
   Q.current = id;
   Q.fromUser = fromUser;
-  ui.countedPlay = false;
+  newPlay();
   if (crossfade && S.settings.crossfade > 0) engine.crossfadeTo(t, S.settings.crossfade);
   else engine.load(t, { autoplay, startAt });
   saveSession();
@@ -374,7 +398,7 @@ function upcoming(limit = 50) {
 function next({ auto = false, crossfade = false } = {}) {
   if (auto && Q.repeat === "one") {
     signal(Q.current, "replay");
-    ui.countedPlay = false; // hearing it again counts as another play
+    newPlay(); // hearing it again counts as another play
     engine.seek(0);
     engine.play();
     return;
@@ -769,6 +793,10 @@ function renderView(resetScroll = true) {
   else if (r.name === "recent") html = viewRecent();
   else if (r.name === "history") html = viewCollection("history");
   else if (r.name === "genre") html = viewCollection("genre:" + r.arg);
+  else if (r.name === "chart") html = people.viewChart();
+  else if (r.name === "stats") html = people.viewStats();
+  else if (r.name === "recap") html = people.viewRecap(r.arg);
+  else if (r.name === "u") html = people.viewUser(r.arg);
   else html = viewHome();
   v.innerHTML = html;
   // a new page eases in (opacity + transform only, so it runs on the GPU at the screen's refresh rate)
@@ -798,11 +826,12 @@ const NAV = [
   ["artists", "#/artists", "user", "user", "Artists"],
   ["favorites", "#/favorites", "heart", "heartFill", "Favorites"],
   ["recent", "#/recent", "clock", "clock", "Recently Played"],
+  ["stats", "#/stats", "equalizer", "equalizer", "Your Stats"],
 ];
 
 function navHtml() {
   const r = route().name;
-  const on = (id) => r === id || (id === "favorites" && r === "liked") || (id === "recent" && r === "history");
+  const on = (id) => r === id || (id === "favorites" && r === "liked") || (id === "recent" && r === "history") || (id === "stats" && r === "recap");
   return `<nav class="side-nav" aria-label="Main">${NAV.map(([id, href, ic, icOn, label]) =>
     `<a class="nav-item ${on(id) ? "on" : ""}" href="${href}" title="${label}" ${on(id) ? 'aria-current="page"' : ""}>${icon(on(id) ? icOn : ic)}<span>${label}</span></a>`).join("")}
     <button class="nav-item" data-act="settings" title="Settings">${icon("gear")}<span>Settings</span></button></nav>`;
@@ -868,6 +897,8 @@ function viewDiscover() {
     ${shelf("Mixes for you", mixes.map((c) => card(c, { sub: esc(c.desc) })))}
     ${like.length ? `<section class="shelf"><div class="shelf-head"><h2>More like ${esc(cur.name)}</h2></div>${trackTable({ key: "radio:track:" + cur.id, ids: like.map((t) => t.id) }, { compact: true })}</section>` : ""}
     ${similar.length ? shelf(`Similar to ${esc(seedArtist)}`, similar.map((c) => card(c, { round: true }))) : ""}
+    ${people.chartShelf()}
+    ${people.peopleShelf()}
     ${shelf("Recently added", recent.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })), "#/albums")}
     ${gs.length ? `<section class="shelf"><div class="shelf-head"><h2>Browse by genre</h2></div><div class="browse">${gs.map((g) => { const c = coll("genre:" + g); return `<div class="genre" data-href="${c.href}" style="background:${c.art.color}">${esc(g)}<img src="${c.art.url}" alt=""></div>`; }).join("")}</div></section>` : ""}
     ${shelf("Browse by artist", artists.map((c) => card(c, { round: true })), "#/artists")}
@@ -1048,6 +1079,7 @@ function viewHome() {
     ${shelf("Recently played", recents.map((c) => card(c, { round: c.type === "artist" })), "#/recent")}
     ${shelf(`Made for ${esc(USER)}`, mixes.map((c) => card(c, { sub: esc(c.desc) })), "#/discover")}
     ${rec.heavy ? songShelf(rec.heavy) : top.length ? `<section class="shelf"><div class="shelf-head"><h2>Your most played</h2><a class="more" href="#/mix/onrepeat">Show all</a></div>${trackTable({ key: "mix:onrepeat", ids: top.map((t) => t.id) }, { compact: true, playsCol: true })}</section>` : ""}
+    ${people.chartShelf()}
     ${rec.because.map(songShelf).join("")}
     ${shelf("Recently added", added.map((c) => card(c, { sub: `${c.kind} · ${esc(c.owner)}` })), "#/albums")}
     ${shelf("Your playlists", pls.map((c) => card(c)), "#/playlists")}
@@ -1173,7 +1205,9 @@ function searchResults(q) {
   }));
   const sugg = searchSuggestions(q);
   const suggHtml = sugg.length ? `<div class="suggest">${sugg.map((n) => `<a class="chip" href="#/search/${enc(n)}">${icon("search")}${esc(n)}</a>`).join("")}</div>` : "";
-  if (!songs.length && !artists.length && !albums.length && !pls.length && !gs.length)
+  const found = people.peopleShelf(q), nothing = !songs.length && !artists.length && !albums.length && !pls.length && !gs.length;
+  if (nothing && found) return `<div class="view-pad" style="padding-top:24px">${suggHtml}${found}</div>`;
+  if (nothing)
     return `<div class="view-pad">${suggHtml}</div><div class="empty-state"><div class="es-icon">${icon("search")}</div><h3>No results for "${esc(q)}"</h3><p>Check the spelling, or try fewer or different words. Search covers songs, artists, albums, playlists and genres in your library.</p></div>`;
   const top = artists.find((a) => disc.norm(a.name) === disc.norm(q)) || (songs[0] ? null : artists[0] || albums[0]);
   const topHtml = top
@@ -1188,6 +1222,7 @@ function searchResults(q) {
     ${shelf("Artists", artists.map((c) => card(c, { round: true })))}
     ${shelf("Albums", albums.map((c) => card(c)))}
     ${shelf("Playlists", pls.map((c) => card(c)))}
+    ${found}
     ${shelf("Genres", gs.map((c) => card(c)))}
   </div>`.replace('<div class="view-pad" style="padding-top:24px">', `<div class="view-pad" style="padding-top:24px">${suggHtml}`);
 }
@@ -1196,23 +1231,39 @@ function byline(t) {
   return artistsOf(t).map((a) => `<a href="#/artist/${enc(a)}">${esc(a)}</a>`).join(", ");
 }
 
-function trackRow(t, i, { ctx, showAlbum = true, showArt = true, added, compact = false, playsCol = false, tag = "" } = {}) {
+function trackRow(t, i, { ctx, showAlbum = true, showArt = true, added, compact = false, playsCol = false, tag = "", pub = false, count = null, countLabel = "play" } = {}) {
   const liked = isLiked(t.id);
   const lossless = engine.isLossless(t);
+  // everyone's numbers: a column on wide screens, next to the artist on phones
+  const all = pub ? social.song(t) : null;
+  const small = all?.plays ? plural(all.plays, "play").replace(/^\d+/, (x) => (+x).toLocaleString()) : "";
   return `<div class="trow" data-tid="${t.id}" data-ctx="${esc(ctx)}" data-i="${i}" draggable="true">
     <div class="n"><span class="num">${i + 1}</span>${EQBARS}${icon("play", "play")}${icon("pause", "pause")}</div>
     <div class="ti">${showArt ? `<img src="${trackArt(t).url}" alt="" loading="lazy">` : ""}<div class="tt"><div class="name">${esc(t.title)}</div>
-      <div class="by">${lossless ? `<span class="lossless-mark" title="Lossless">${icon("lossless")}</span>` : ""}<span>${byline(t)}</span>${tag ? `<span class="src-tag">${esc(tag)}</span>` : ""}</div></div></div>
-    ${compact ? "" : playsCol ? `<div class="al">${plays(t.id).toLocaleString()}</div>` : showAlbum ? `<div class="al"><a href="#/album/${enc(t.album)}">${esc(t.album)}</a></div>` : ""}
-    ${compact ? "" : `<div class="added">${esc(added ?? ago(t.added))}</div>`}
+      <div class="by">${lossless ? `<span class="lossless-mark" title="Lossless">${icon("lossless")}</span>` : ""}<span>${byline(t)}</span>${tag ? `<span class="src-tag">${esc(tag)}</span>` : ""}${small ? `<span class="m-only row-plays">· ${small}</span>` : ""}</div></div></div>
+    ${count != null ? `<div class="cnt">${count.toLocaleString()}<span> ${countLabel}${count === 1 ? "" : "s"}</span></div>` : ""}
+    ${pub && !compact ? `<div class="al pubn">${all ? `${all.plays.toLocaleString()}${all.likes ? `<span title="${plural(all.likes, "like")}">${icon("heart")}${all.likes.toLocaleString()}</span>` : ""}` : ""}</div>` : compact ? "" : playsCol ? `<div class="al">${plays(t.id).toLocaleString()}</div>` : showAlbum ? `<div class="al"><a href="#/album/${enc(t.album)}">${esc(t.album)}</a></div>` : ""}
+    ${compact || pub ? "" : `<div class="added">${esc(added ?? ago(t.added))}</div>`}
     <div class="dur"><button class="like icon-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" title="${liked ? "Remove from" : "Save to"} Liked Songs">${icon(liked ? "checkCircle" : "plusCircle")}</button><span>${fmt(t.duration)}</span><button class="dots icon-btn" data-act="track-menu" data-tid="${t.id}" title="More options">${icon("more")}</button></div>
   </div>`;
 }
 
 function trackTable(c, opts = {}) {
-  const cls = opts.compact ? "compact" : opts.noAlbum ? "no-album" : "";
-  const head = opts.compact ? "" : `<div class="trow head"><div class="n">#</div><div>Title</div>${opts.noAlbum ? "" : `<div class="al">${opts.playsCol ? "Plays" : "Album"}</div>`}<div class="added">Date added</div><div class="dur">${icon("clock")}</div></div>`;
+  const cls = opts.compact ? "compact" : opts.pub ? "no-album pub" : opts.noAlbum ? "no-album" : "";
+  const head = opts.compact ? "" : opts.pub ? `<div class="trow head"><div class="n">#</div><div>Title</div><div class="al pubn">Plays</div><div class="dur">${icon("clock")}</div></div>` : `<div class="trow head"><div class="n">#</div><div>Title</div>${opts.noAlbum ? "" : `<div class="al">${opts.playsCol ? "Plays" : "Album"}</div>`}<div class="added">Date added</div><div class="dur">${icon("clock")}</div></div>`;
   return `<div class="tracks ${cls}" data-ctx="${esc(c.key)}">${head}${c.ids.map((id, i) => trackRow(byId.get(id), i, { ctx: c.key, added: c.addedMap ? ago(c.addedMap[id]) : undefined, showAlbum: !opts.noAlbum, ...opts })).join("")}</div>`;
+}
+
+/** Your own Liked Songs or a playlist: who can see it, and a way to change that. */
+function sharing(c) {
+  const me = social.mine();
+  if (!me || !c.ids.length) return "";
+  if (c.type === "liked") {
+    const on = me.public && me.showLikes;
+    return `<div class="share-line">${icon(on ? "user" : "info")}<span>${on ? "On your public profile" : "Only you can see this list"}</span><button class="link" data-act="${on ? "likes-hide" : "likes-show"}">${on ? "Make private" : "Show it on my public profile"}</button></div>`;
+  }
+  if (c.type === "playlist" && me.playlists.includes(c.playlist.id)) return `<div class="share-line">${icon("user")}<span>${me.public ? "On your public profile" : "Hidden while your profile is private"}</span>${me.public ? `<button class="link" data-act="copy-link" data-link="#/u/${esc(me.username)}/${esc(c.playlist.id)}">Copy link</button>` : ""}</div>`;
+  return "";
 }
 
 function viewCollection(key) {
@@ -1225,12 +1276,14 @@ function viewCollection(key) {
   const year = (() => { const d = byId.get(c.ids[0])?.added; return d ? new Date(d).getFullYear() : ""; })();
   const allLossless = c.ids.length && c.ids.every((id) => byId.get(id).lossless) && S.settings.lossless;
   const allLiked = c.ids.length && c.ids.every((id) => isLiked(id));
+  const counts = people.countsText(c.ids.map((id) => byId.get(id)));
   const ownerImg = c.type === "album" ? artistArt(c.owner).url : null;
   const meta = [
     c.owner ? `<span class="who">${ownerImg ? `<img src="${ownerImg}">` : ""}${c.type === "album" ? `<a href="#/artist/${enc(c.owner)}">${esc(c.owner)}</a>` : esc(c.owner)}</span>` : "",
     c.type === "album" && year ? `<span class="dim dot">${year}</span>` : "",
     `<span class="dim ${c.owner ? "dot" : ""}">${plural(c.ids.length, "song")}${c.ids.length ? `, ${fmtLong(total)}` : ""}</span>`,
     allLossless ? `<span class="dot"></span><span class="badge">${icon("lossless")} Lossless</span>` : "",
+    c.type === "album" && counts ? `<span class="dim dot">${counts}</span>` : "",
   ].join("");
   const descr = isPl ? `<div class="desc" contenteditable="true" data-edit="desc" data-ph="Add an optional description" spellcheck="false">${esc(c.playlist.description)}</div>` : c.desc ? `<div class="desc">${esc(c.desc)}</div>` : "";
   const comment = c.type === "album" ? byId.get(c.ids[0])?.comment : null;
@@ -1238,8 +1291,9 @@ function viewCollection(key) {
   if (!c.ids.length) {
     body = isPl ? playlistRecommend(c) : `<div class="empty">${icon(c.type === "liked" ? "heart" : "note")}<h3>${c.type === "liked" ? "Songs you like will appear here" : "Nothing here yet"}</h3><p>${c.type === "liked" ? "Save songs by tapping the plus icon." : ""}</p><a class="btn" href="#/search/">Find songs</a></div>`;
   } else {
-    body = trackTable(c, { noAlbum: c.type === "album", showArt: c.type !== "album" }) + (isPl ? playlistRecommend(c) : "");
+    body = trackTable(c, { noAlbum: c.type === "album", showArt: c.type !== "album", pub: c.type === "album" && c.ids.some((id) => social.song(byId.get(id))) }) + (isPl ? playlistRecommend(c) : "");
   }
+  body = sharing(c) + body;
   if (isMobile()) return mobileCollection(c, body);
   return `<div class="page-bg strong"></div>
     <div class="hero">
@@ -1291,13 +1345,14 @@ function viewArtist(name) {
       <div class="hero-bg" style="background-image:url(${c.art.url})"></div>
       <div class="hero-card">
       <img class="art" src="${c.art.url}" alt="">
-      <div class="info"><div class="kind">${icon("checkCircle")} Artist in your library</div><h1 class="${titleSize(name)}">${esc(name)}</h1>
-      <div class="meta"><span class="dim">${total.toLocaleString()} plays by you · ${plural(c.ids.length, "song")}</span></div></div>
+      <div class="info"><div class="kind">Artist</div><h1 class="${titleSize(name)}">${esc(name)}</h1>
+      ${people.listenersText(name) ? `<div class="meta listeners"><b title="Different accounts that played ${esc(name)} in the last ${social.chartDays()} days">${people.listenersText(name)}</b></div>` : ""}
+      <div class="meta"><span class="dim">${[people.artistText(name), `${plural(total, "play")} by you`, plural(c.ids.length, "song")].filter(Boolean).join(" · ")}</span></div></div>
       </div>
     </div>
-    <div class="actions">${playBtn(c.key, "lg")}<button class="icon-btn ${Q.shuffle ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" title="Shuffle play">${icon("shuffle")}</button><button class="icon-btn" data-act="coll-menu" data-ctx="${esc(c.key)}">${icon("more")}</button></div>
+    <div class="actions">${playBtn(c.key, "lg")}<button class="icon-btn ${Q.shuffle ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" title="Shuffle play">${icon("shuffle")}</button><button class="pill-btn ghost" data-act="fav-artist" data-v="${esc(name)}">${S.favArtists.includes(name) ? "Following" : "Follow"}</button><button class="icon-btn" data-act="coll-menu" data-ctx="${esc(c.key)}">${icon("more")}</button></div>
     <div class="tracks" style="padding-bottom:16px"><div class="shelf-head"><h2>Popular</h2></div></div>
-    ${trackTable(popular, { playsCol: true })}
+    ${trackTable(popular, c.ids.some((id) => social.song(byId.get(id))) ? { pub: true } : { playsCol: true })}
     <div class="view-pad" style="padding-top:40px">
       ${artistPics[name]?.bio ? `<section class="shelf"><div class="shelf-head"><h2>About</h2></div><p class="artist-bio">${esc(artistPics[name].bio)}</p></section>` : ""}
       ${shelf("Discography", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} • ${a.kind}` })))}
@@ -1382,12 +1437,13 @@ function renderRight() {
       <button class="icon-btn" data-act="right-close" title="Close">${icon("close")}</button></div>
     <div class="rp-body">
       <img class="rp-art" src="${art.url}" alt="" data-act="open-full" style="cursor:pointer">
-      <div class="rp-title"><div class="tt"><div class="name"><a href="#/album/${enc(t.album)}">${esc(t.title)}</a></div><div class="by">${byline(t)}</div></div>
+      <div class="rp-title"><div class="tt"><div class="name"><a href="#/album/${enc(t.album)}">${esc(t.title)}</a></div><div class="by">${byline(t)}</div>${people.countsText(t) ? `<div class="by rp-nums">${people.countsText(t)}</div>` : ""}</div>
         <button class="icon-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" title="${liked ? "Remove from" : "Save to"} Liked Songs">${icon(liked ? "checkCircle" : "plusCircle")}</button></div>
       <div class="rp-card"><div class="banner" style="background-image:url(${artistArt(artist).url})"><b>About the artist</b></div>
         <div class="pad"><div class="stat"><a href="#/artist/${enc(artist)}"><b>${esc(artist)}</b></a></div>
         ${artistPics[artist]?.bio ? `<p style="margin-bottom:8px">${esc(artistPics[artist].bio)}</p>` : ""}
-        <p>${coll("artist:" + artist).ids.reduce((s, id) => s + plays(id), 0).toLocaleString()} plays by you · ${plural(coll("artist:" + artist).ids.length, "song")} in your library</p></div></div>
+        ${people.listenersText(artist) ? `<p><b class="lit">${people.listenersText(artist)}</b></p>` : ""}
+        <p>${plural(coll("artist:" + artist).ids.reduce((s, id) => s + plays(id), 0), "play")} by you · ${plural(coll("artist:" + artist).ids.length, "song")}</p></div></div>
       <div class="rp-card"><div class="pad"><h4>Credits <a href="#" data-act="credits" data-tid="${t.id}">Show all</a></h4>
         <div class="credit"><div><div class="k"><a href="#/artist/${enc(artist)}">${esc(artist)}</a></div><div class="r">Main Artist</div></div></div>
         ${t.featuring ? artistsOf(t).slice(1).map((a) => `<div class="credit"><div><div class="k"><a href="#/artist/${enc(a)}">${esc(a)}</a></div><div class="r">Featured Artist</div></div></div>`).join("") : ""}
@@ -2109,6 +2165,12 @@ function trackMenu(ids, x, y, { ctx } = {}) {
   openMenu(x, y, items, head);
 }
 
+/** "Make public" / "Make private" for one of your playlists. */
+function publicItem(p) {
+  const on = social.mine().playlists.includes(p.id);
+  return { label: on ? "Make private" : "Make public", icon: on ? "close" : "user", run: () => people.setListPublic(p, !on, () => account.saveNow(() => account.pick(S))) };
+}
+
 function collMenu(key, x, y) {
   const c = coll(key);
   if (!c) return;
@@ -2129,6 +2191,7 @@ function collMenu(key, x, y) {
       { label: "Change cover", icon: "upload", run: () => choosePlaylistImage(c.playlist.id) },
       ...(c.playlist.image ? [{ label: "Remove cover", icon: "close", run: () => { delete c.playlist.image; delete c.playlist.color; save(); refreshAll(); } }] : []),
       { label: c.playlist.pinned ? "Remove from Favorites" : "Add to Favorites", icon: "pin", run: () => { c.playlist.pinned = !c.playlist.pinned; save(); refreshAll(); toast(c.playlist.pinned ? "Added to Favorites" : "Removed from Favorites"); } },
+      ...(social.mine() ? [publicItem(c.playlist)] : []),
       { label: "Rename", icon: "edit", run: () => { go(c.href); setTimeout(() => { const h = $(".hero h1"); if (h) { h.focus(); document.getSelection().selectAllChildren(h); } }, 50); } },
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
@@ -2240,7 +2303,7 @@ function leaveAccount({ render = true } = {}) {
 
 function afterSwitch() {
   setUserName();
-  if (/^#\/(playlist|liked|library)/.test(location.hash)) go("#/");
+  if (/^#\/(playlist|liked|library|stats|recap)/.test(location.hash)) go("#/");
   refreshAll();
   renderTop();
   if (ui.fullOpen) renderFullSide();
@@ -2264,6 +2327,8 @@ async function syncAccount({ quiet = true } = {}) {
         if (data) applySynced(data);
         else lastSynced = JSON.stringify(account.pick(S));
       } catch (e) { if (!quiet) toast(e.message); }
+      social.loadMine();
+      social.sendPlays();
     }
   }
   setUserName();
@@ -2280,6 +2345,8 @@ function accountModal() {
   const edits = Object.keys(catalog.lyrics || {}).length;
   const m = modal(`<div class="modal-head"><h2>Account</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
     <div class="acct-card"><span class="avatar big">${avatarInner()}</span><div><b>${esc(u.username)}</b>${u.admin ? '<span class="badge">Admin</span>' : ""}<small>${account.isDirty() ? "Saving your library…" : "Your library is saved to your account"}</small></div></div>
+    <div class="row"><div class="lbl"><b>Profile</b><small>${social.mine()?.public ? `Public${social.mine().showLikes ? ", with your liked songs" : ". Your liked songs are hidden"}` : "Private. Only you can see it"}</small></div><span class="row-btns"><button class="pill-btn ghost" data-a="view-profile">View</button><button class="pill-btn" data-a="edit-profile">Edit</button></span></div>
+    <div class="row"><div class="lbl"><b>Your stats</b><small>Minutes, top songs and artists, streaks and recaps</small></div><button class="pill-btn ghost" data-a="stats">Open ${icon("chevRight")}</button></div>
     <div class="row"><div class="lbl"><b>Sound &amp; playback</b><small>Crossfade, EQ, sleep timer, look</small></div><button class="pill-btn ghost" data-a="settings">Open ${icon("chevRight")}</button></div>
     <div class="row"><div class="lbl"><b>Password</b></div><button class="pill-btn ghost" data-a="password">Change</button></div>
     <div class="row"><div class="lbl"><b>Switch account</b><small>Sign in as someone else</small></div><button class="pill-btn ghost" data-a="switch">Switch</button></div>
@@ -2308,18 +2375,22 @@ function accountModal() {
     if (!b) return;
     switch (b.dataset.a) {
       case "settings": m.close(); settingsModal(); return;
+      case "view-profile": m.close(); go("#/u/" + u.username); return;
+      case "edit-profile": m.close(); people.editProfile(); return;
+      case "stats": m.close(); go("#/stats"); return;
       case "password": m.close(); passwordModal(); return;
       case "switch": m.close(); signInModal(); return;
       case "signout":
         b.disabled = true;
         await account.flush(() => account.pick(S));
+        await social.sendPlays();
         await account.signOut();
         m.close();
         leaveAccount();
         toast("Signed out");
         return;
       case "clear-history":
-        return ask("Clear listening history?", "Play counts, recently played and skips will be cleared.", "Clear", clearHistory);
+        return ask("Clear listening history?", "Your play counts, recently played, skips and listening stats will be cleared. Total plays on songs and artists stay.", "Clear", clearHistory);
       case "clear-liked":
         return ask("Clear Liked Songs?", `This removes all <b>${S.liked.length}</b> songs from your Liked Songs.`, "Clear", () => { S.liked = []; save(); refreshAll(); toast("Liked Songs cleared"); });
       case "clear-playlists":
@@ -2343,7 +2414,7 @@ function signInModal(mode = "in") {
   if (!account.hasServer()) return toast("Accounts need the internet. Check your connection");
   const up = mode === "up";
   const m = modal(`<div class="modal-head"><h2>${up ? "Create account" : "Sign in"}</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
-    <p class="hint">${up ? "Your likes, playlists and history are saved to your account and follow you to every device." : "Sign in to get your likes, playlists and history on this device."}</p>
+    <p class="hint">${up ? "Your likes, playlists and history are saved to your account and follow you to every device. What you play counts toward songs' and artists' totals. Your profile starts private." : "Sign in to get your likes, playlists and history on this device."}</p>
     <form class="acct-form" autocomplete="on">
       <label>Username<input class="field" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20"></label>
       <label>Password<input class="field" name="password" type="password" autocomplete="${up ? "new-password" : "current-password"}" required minlength="${up ? 8 : 1}"></label>
@@ -2365,7 +2436,7 @@ function signInModal(mode = "in") {
     btn.disabled = true;
     const u = name.value.trim(), p = form.elements.password.value;
     try {
-      if (account.signedIn()) { await account.flush(() => account.pick(S)); await account.signOut(); }
+      if (account.signedIn()) { await account.flush(() => account.pick(S)); await social.sendPlays(); await account.signOut(); }
       if (up) await account.signUp(u, p, form.elements.code?.value);
       else await account.signIn(u, p);
       enterAccount(account.currentUser().username);
@@ -2446,7 +2517,8 @@ function showCredits(t) {
     ["Loudness", t.lufs != null ? `${t.lufs.toFixed(1)} LUFS integrated` : "—"],
     ["Added", t.added ? new Date(t.added).toLocaleString() : "—"],
     ["Notes", t.comment || "—"],
-    ["Plays", plays(t.id).toLocaleString()],
+    ...(social.song(t) ? [["Plays by everyone", social.song(t).plays.toLocaleString()], ["Likes", social.song(t).likes.toLocaleString()]] : []),
+    ["Plays by you", plays(t.id).toLocaleString()],
   ];
   modal(`<div class="modal-head"><h2>Credits</h2><button class="icon-btn" data-close>${icon("close")}</button></div>
     <h3 style="margin-top:0">${esc(t.title)}</h3>
@@ -2897,6 +2969,7 @@ document.addEventListener("click", (e) => {
   if (act) {
     e.preventDefault();
     e.stopPropagation();
+    if (people.act(act, a)) return;
     const r = a.getBoundingClientRect();
     switch (act) {
       case "back": history.back(); return;
@@ -2978,7 +3051,7 @@ document.addEventListener("click", (e) => {
         renderView(false);
         return;
       case "clear-history":
-        confirmModal("Clear listening history?", "Play counts, recently played and skips will be cleared.", "Clear", clearHistory);
+        confirmModal("Clear listening history?", "Your play counts, recently played, skips and listening stats will be cleared. Total plays on songs and artists stay.", "Clear", clearHistory);
         return;
       case "rec-dismiss": hideShelf(a.dataset.key, a.dataset.title); return;
       case "recs-reset": {
@@ -3010,7 +3083,7 @@ document.addEventListener("click", (e) => {
       case "fav-artist": {
         const n = a.dataset.v, on = !S.favArtists.includes(n);
         S.favArtists = on ? [...S.favArtists, n] : S.favArtists.filter((x) => x !== n);
-        save(); toast(on ? `Added ${n} to your favourites` : `Removed ${n} from your favourites`); renderView(false); return;
+        save(); toast(on ? `Following ${n}` : `Unfollowed ${n}`); renderView(false); return;
       }
       case "artist-about": $(".a-about")?.scrollIntoView({ behavior: "smooth", block: "center" }); return;
       case "more-text": a.classList.toggle("clamp"); return;
@@ -3252,7 +3325,7 @@ engine.addEventListener("advance", (e) => {
   const id = e.detail?.id;
   if (!id) return;
   if (Q.current) signal(Q.current, id === Q.current ? "replay" : "complete");
-  ui.countedPlay = false;
+  newPlay();
   if (Q.repeat !== "one" || id !== Q.current) {
     const n = peekNext();
     if (n && n.id === id) {
@@ -3317,11 +3390,14 @@ engine.addEventListener("time", () => {
   if (!document.hidden) refreshTime();
   syncUpcoming();
   const now = Date.now();
-  if (!ui.countedPlay && engine.currentTime > Math.min(30, engine.duration * 0.5) && Q.current) {
+  listen();
+  if (!ui.countedPlay && Q.current && engine.duration > 0 && meter.heard >= Math.min(30, engine.duration * 0.5)) {
     ui.countedPlay = true;
+    const at = Date.now(), t = curTrack(); // the same moment in both places: that's how the server knows it's one play
+    if (t && !t.imported && !t.device) { meter.at = at; meter.sent = meter.heard; social.notePlay(t.id, at, meter.heard * 1000); }
     const first = !S.plays[Q.current];
     S.plays[Q.current] = (S.plays[Q.current] || 0) + 1;
-    S.history = [{ id: Q.current, at: new Date().toISOString() }, ...(S.history || [])].slice(0, 300);
+    S.history = [{ id: Q.current, at: new Date(at).toISOString() }, ...(S.history || [])].slice(0, 300);
     save();
     if (first) renderSidebar();
   }
@@ -3830,6 +3906,7 @@ function mobileCollection(c, body) {
   const first = byId.get(c.ids[0]);
   const date = c.type === "album" && first?.added ? new Date(first.added).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
   const total = c.ids.reduce((s, id) => s + byId.get(id).duration, 0);
+  const counts = people.countsText(c.ids.map((id) => byId.get(id)));
   const sub = [c.kind, date || plural(c.ids.length, "song"), c.ids.length ? fmtLong(total) : ""].filter(Boolean).join(" · ");
   const remote = c.ids.some((id) => isRemote(byId.get(id)));
   const allDl = c.ids.length && c.ids.every((id) => !isRemote(byId.get(id)) || isDownloaded(id));
@@ -3841,6 +3918,7 @@ function mobileCollection(c, body) {
       <h1 ${isPl ? 'contenteditable="true" data-edit="name" spellcheck="false"' : ""}>${esc(c.name)}</h1>
       ${c.owner ? `<div class="m-owner">${c.type === "album" ? `<a href="#/artist/${enc(c.owner)}">${esc(c.owner)}</a>` : esc(c.owner)}</div>` : ""}
       <div class="m-sub">${esc(sub)}</div>
+      ${c.type === "album" && counts ? `<div class="m-sub">${counts}</div>` : ""}
       ${c.ids.length ? `<div class="m-actions">
         <button class="gbtn glass ${Q.shuffle && Q.ctxKey === key ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(key)}" aria-label="Shuffle">${icon("shuffle")}</button>
         <button class="m-play" data-act="play-ctx" data-ctx="${esc(key)}">${icon(isCtxPlaying(key) ? "pause" : "play")}<span>${isCtxPlaying(key) ? "Pause" : "Play"}</span></button>
@@ -3871,7 +3949,8 @@ function mobileArtist(name, c) {
         <button class="a-play" data-act="play-ctx" data-ctx="${esc(c.key)}" aria-label="Play">${icon(isCtxPlaying(c.key) ? "pause" : "play")}</button>
         <button class="gbtn glass ${fav ? "on" : ""}" data-act="fav-artist" data-v="${esc(name)}" aria-label="Favourite">${icon(fav ? "starFill" : "star")}</button>
       </div>
-      <div class="a-pill glass">${icon("wave")} ${totalPlays.toLocaleString()} plays by you · ${plural(c.ids.length, "song")}</div>
+      <div class="a-pill glass">${icon("wave")} ${people.listenersText(name) || `${plural(totalPlays, "play")} by you · ${plural(c.ids.length, "song")}`}</div>
+      ${people.artistText(name) ? `<div class="a-nums">${people.artistText(name)}<br>${plural(totalPlays, "play")} by you · ${plural(c.ids.length, "song")}</div>` : ""}
     </div>
     <div class="view-pad a-body">
       ${latest ? `<div class="a-latest" data-href="${latest.href}"><img src="${latest.art.url}" alt=""><div><small>${new Date(byId.get(latest.ids[0]).added || Date.now()).getFullYear()}</small><b>${esc(latest.name)}</b><small>${plural(latest.ids.length, "song")}</small></div>
@@ -3879,7 +3958,7 @@ function mobileArtist(name, c) {
       <h2 class="a-h">About</h2><p class="a-about">${esc(about)}</p>
       <div class="m-songs-head flush"><h2>Top Songs</h2><button class="gbtn glass sm" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" aria-label="Shuffle">${icon("shuffle")}</button></div>
     </div>
-    ${trackTable(top, { compact: true })}
+    ${trackTable(top, { compact: true, pub: true })}
     <div class="view-pad" style="padding-top:28px">
       ${shelf("Albums", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} · ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
@@ -4040,7 +4119,8 @@ function infoPanel(t) {
     ["Length", fmt(t.duration)],
     ["Playing", lossless ? "FLAC · Lossless" : (t.src.split(".").pop() || "").split("?")[0].toUpperCase() || "Audio"],
     ["Loudness", t.lufs != null ? `${t.lufs.toFixed(1)} LUFS${S.settings.soundCheck ? " · Sound Check on" : ""}` : "—"],
-    ["Plays", plays(t.id).toLocaleString()],
+    ...(social.song(t) ? [["Plays by everyone", social.song(t).plays.toLocaleString()], ["Likes", social.song(t).likes.toLocaleString()]] : []),
+    ["Plays by you", plays(t.id).toLocaleString()],
     ["Added", t.added ? new Date(t.added).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "—"],
     ["Offline", !isRemote(t) ? "On this device" : isDownloaded(t.id) ? "Downloaded" : "Streaming"],
   ];
@@ -4070,6 +4150,24 @@ function applyAccent() {
   document.documentElement.style.setProperty("--accent", S.settings.accent);
 }
 
+people.init({ esc, fmtLong, setPageColor, playBtn, card, shelf, trackRow, trackTable, trackArt, cover, coll, byId, emptyState, pageHead, modal, confirmModal, toast, renderView, createPlaylist, refreshAll, APP_NAME });
+let booted = false;
+// numbers or a page arrived from the server: redraw what shows them, without disturbing typing
+social.onUpdate((what) => {
+  if (!booted) return;
+  const r = route().name;
+  if (what === "me") { $("#topbar .top-right")?.removeAttribute("data-who"); renderTop(); }
+  if (what === "stats") renderRight();
+  if (document.activeElement?.isContentEditable) return;
+  if (r === "search") {
+    const el = $("#view .search-results");
+    if (what === "page" && el && route().arg.trim()) { el.innerHTML = searchResults(route().arg); syncPlaying(); }
+    return;
+  }
+  const uses = { stats: ["home", "discover", "artist", "album", "chart"], page: ["u", "stats", "recap", "discover"], me: ["home", "library", "liked", "playlist", "u"] }[what];
+  if (uses.includes(r)) renderView(false);
+});
+
 async function boot() {
   applyAccent();
   discord.onChange(() => { discordSig = ""; discordPush(); });
@@ -4098,6 +4196,7 @@ async function boot() {
   } catch { /* opened without the server: imports still work */ }
   if (lib.remote) lib = await remoteLibrary(lib);
   account.setBase(lib.api || "");
+  if (account.hasServer()) social.refreshStats();
   // whose library is on this device: fix it up if the session ended while the app was closed
   if (account.signedIn() && !owner()) setOwner(account.currentUser().username);
   else if (!account.signedIn()) leaveAccount({ render: false });
@@ -4132,6 +4231,7 @@ async function boot() {
   refreshBarTrack();
   refreshControls();
   refreshTime();
+  booted = true;
   if (!tracks.length && !android) toast("No library.json found — drag in some music to get started");
   // accounts and the shared catalog load after the player is up, so startup isn't held back
   if (account.hasServer()) syncAccount();

@@ -39,7 +39,10 @@ export class ApiError extends Error {
   constructor(msg, status) { super(msg); this.status = status; }
 }
 
-async function api(path, { method = "GET", body, auth = true, timeout = 12000 } = {}) {
+/** A server path ("/api/picture/…") as an address this page can load. */
+export const serverUrl = (path) => (path ? base + path : null);
+
+export async function api(path, { method = "GET", body, auth = true, timeout = 12000, keepalive = false } = {}) {
   if (!hasServer()) throw new ApiError("Accounts need an internet connection to the Nocturne site", 0);
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -48,7 +51,7 @@ async function api(path, { method = "GET", body, auth = true, timeout = 12000 } 
   const timer = setTimeout(() => ctl.abort(), timeout);
   let res;
   try {
-    res = await fetch(base + "/api/" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal, cache: "no-store" });
+    res = await fetch(base + "/api/" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal, cache: "no-store", keepalive });
   } catch {
     throw new ApiError("Can't reach the server. Check your connection", 0);
   } finally {
@@ -209,6 +212,13 @@ export async function flush(getLocal) {
   if (!signedIn()) return;
   if (pushing) await pushing.catch(() => {});
   if (sync.dirty) await push(getLocal()).catch(() => {});
+}
+
+/** Save the library now and wait for it (before asking the server to use something in it). */
+export async function saveNow(getLocal) {
+  clearTimeout(pushTimer);
+  if (pushing) await pushing.catch(() => {});
+  await push(getLocal());
 }
 
 // ------------------------------------------------------------------ shared catalog

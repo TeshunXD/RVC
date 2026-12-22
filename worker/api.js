@@ -14,8 +14,12 @@
 //   PUT    /api/hidden/:id                    admin only (removes a song for everyone)
 //   DELETE /api/hidden/:id                    admin only (puts it back)
 //
+// Profiles, public play counts, likes, follows and personal stats are in worker/social.js.
+//
 // Sessions are random bearer tokens (only their SHA-256 is stored), so the same API works from
 // the website and from the Android app, whose page lives on another origin.
+
+import { handleSocial, beforeSave, afterSave, forgetAccount } from "./social.js";
 
 export const ADMIN = "teshun";
 const SESSION_DAYS = 90;
@@ -152,6 +156,10 @@ export async function handleApi(request, env) {
       return json({ lyrics, hidden: hid.results.map((r) => r.track_id) });
     }
 
+    // ---------------------------------------------------------------- profiles, plays and stats
+    const social = await handleSocial({ request, env, path, method, url, json, fail, body, isAdmin, cors: CORS, getUser: () => currentUser(request, env) });
+    if (social) return social;
+
     // ---------------------------------------------------------------- signed in from here
     const user = await currentUser(request, env);
     if (!user) return fail(401, "Sign in again");
@@ -176,6 +184,7 @@ export async function handleApi(request, env) {
     if (path === "/api/account" && method === "DELETE") {
       const { password } = await body(request);
       if (!(await checkPassword(String(password || ""), user.pass))) return fail(403, "Wrong password");
+      await forgetAccount(env, user.id);
       await env.DB.batch([
         env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
         env.DB.prepare("DELETE FROM userdata WHERE user_id = ?").bind(user.id),
@@ -195,9 +204,11 @@ export async function handleApi(request, env) {
       let data;
       try { data = JSON.parse(text).data; } catch { return fail(400, "Bad data"); }
       if (!data || typeof data !== "object") return fail(400, "Bad data");
+      await beforeSave(env, user);
       const updated = now();
       await env.DB.prepare(`INSERT INTO userdata (user_id, data, updated) VALUES (?1, ?2, ?3)
         ON CONFLICT(user_id) DO UPDATE SET data = ?2, updated = ?3`).bind(user.id, JSON.stringify(data), updated).run();
+      await afterSave(env, user, data);
       return json({ updated });
     }
 
