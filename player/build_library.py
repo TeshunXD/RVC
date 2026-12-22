@@ -30,7 +30,8 @@ PRIVATE_SONGS = {"teshun/" + n for n in (
     "Breathe (feat. Pekoliaego)", "Time (feat. Endri)", "What I Done (feat. Pekoliaego)")} | {"Halftone/" + n for n in (
     "Deja Vu (feat. Saint Nyk)", "Leave Me B (feat. Pekoliaego)", "Hit Me Back (feat. CHOZ1N)",
     "What I Done x Breathe (feat. Pekoliaego)", "Weed", "Bliss (feat. Saint Nyk)",
-    "Let's Go (feat. Slicer, Gage)", "Hertz (feat. Gage, Saint Nyk)", "Hurricane Katrina")}
+    "Let's Go (feat. Slicer, Gage)", "Hertz (feat. Gage, Saint Nyk)", "Hurricane Katrina",
+    "Open The Gates", "Lovesick")}
 
 def probe(path):
     out = subprocess.run(
