@@ -174,6 +174,10 @@ test("artist stats: zeros, few listeners, then real numbers", async () => {
   played("cat", song.id, 40, 2);
   s = await artistStats(A, T.ann);
   assert.equal(s.previous, null); assert.equal(s.previousFew, true); // one listener then: not shown
+  db.prepare("DELETE FROM plays WHERE user_id = ? AND at < ?").run(id("cat"), now - 30 * DAY); // cleared: the plays still count, for nobody
+  s = await artistStats(A, T.ann);
+  assert.equal(s.previous, null); assert.equal(s.previousFew, true);
+  db.prepare("INSERT INTO plays (user_id, at, track_id, ms) VALUES (?, ?, ?, 60000)").run(id("cat"), now - 40 * DAY, song.id);
   played("ben", song.id, 41, 1); played("dan", song.id, 42, 1);
   s = await artistStats(A, T.ann);
   assert.deepEqual(s.previous, { plays: 4, listeners: 3, likes: 0 });

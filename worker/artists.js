@@ -131,7 +131,8 @@ async function artistStats(env, name) {
     recent.set(r.track_id, (recent.get(r.track_id) || 0) + r.plays);
   }
   const start = first.results[0]?.day ?? null, had = before.results[0].n, l = likes.results[0];
-  const comparable = start !== null && start <= from - span, few = had > 0 && had < MIN_LISTENERS;
+  // plays without a listener: that account cleared its history or is gone, which is one person too
+  const comparable = start !== null && start <= from - span, few = had < MIN_LISTENERS && (had > 0 || playsBefore > 0);
   const top = (of) => ids.map((id) => [id, of(id)]).filter(([, c]) => c).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10);
   return {
     artist: name, days: span, minListeners: MIN_LISTENERS, updated: now,
