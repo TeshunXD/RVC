@@ -22,6 +22,8 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
     val user: StateFlow<User?> = prefs.data.map { p -> p[Prefs.K.user]?.let { parseUser(it) }?.takeIf { p[Prefs.K.token] != null } }
         .stateIn(scope, SharingStarted.Eagerly, null)
     val syncing = MutableStateFlow(false)
+    /** Last chance to send something for the account that's signing out. */
+    var beforeSignOut: suspend () -> Unit = {}
 
     init {
         // your changes reach the account a moment later, batched
@@ -36,8 +38,11 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
 
     class ApiException(message: String, val code: Int) : Exception(message)
 
-    private suspend fun api(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true): JSONObject = withContext(Dispatchers.IO) {
-        val stored = prefs.get(Prefs.K.token, "")
+    internal suspend fun api(path: String, method: String = "GET", body: JSONObject? = null, auth: Boolean = true, onlyAs: String? = null): JSONObject = withContext(Dispatchers.IO) {
+        val now = prefs.now()
+        // someone else signed in meanwhile: this isn't theirs to send
+        if (onlyAs != null && now[Prefs.K.user]?.let { parseUser(it) }?.username != onlyAs) throw ApiException("Please sign in again", 0)
+        val stored = now[Prefs.K.token].orEmpty()
         val token = TokenVault.open(stored).orEmpty()
         if (auth && stored.isNotBlank()) {
             if (token.isBlank()) { sessionEnded(); throw ApiException("Please sign in again", 401) }   // unreadable, e.g. restored from a backup
@@ -73,6 +78,7 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
 
     private suspend fun leave(flush: Boolean, callServer: Boolean) {
         if (flush) runCatching { if (prefs.get(Prefs.K.syncDirty, false)) push() }
+        if (flush) runCatching { beforeSignOut() }
         if (callServer) runCatching { api("logout", "POST") }
         prefs.edit { it.remove(Prefs.K.token); it.remove(Prefs.K.user); it.remove(Prefs.K.owner); it.remove(Prefs.K.syncDirty); it.remove(Prefs.K.syncUpdated) }
         library.import(if (guestFile.exists()) runCatching { JSONObject(guestFile.readText()) }.getOrNull() else null)
@@ -112,6 +118,9 @@ class Account(private val ctx: Context, private val prefs: Prefs, private val li
         val r = api("data", "PUT", JSONObject().put("data", library.export()))
         prefs.edit { it[Prefs.K.syncDirty] = false; it[Prefs.K.syncUpdated] = r.optLong("updated") }
     }
+
+    /** Send your changes now instead of in a moment. Fails when offline. */
+    suspend fun saveNow() { if (user.value != null && prefs.get(Prefs.K.syncDirty, false)) push() }
 
     /** The admin's lyric fixes and removed songs (public, no account needed). */
     suspend fun refreshOverrides() = runCatching { prefs.set(Prefs.K.catalogOverrides, api("catalog", auth = false).toString()) }

@@ -1,9 +1,12 @@
-version: 3.3.0
+version: 3.4.0
 
-- New artist: jaytune, with his single Heavy Shoulders
-- Artist pages can show a bio
-- Songs can have their own cover (Smokesome)
-- Uses the new address, nocturnemusic.pages.dev
-- New app icon (full cover, no longer zoomed in)
-- Discord: request the presence permission again (needs Social SDK enabled)
-- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo
+- Artist pages show monthly listeners, total plays and followers, counted from everyone
+- Songs and albums show how many plays and likes they have
+- Your profile: pick a picture, a name and a bio, and choose what other people can see. It stays private until you turn it on
+- Look at other people's public profiles, follow them, and find them in Search
+- Make a playlist public from its menu
+- Your Stats: minutes, top songs, artists and albums, day streak and plays per day, plus a recap for each month and year
+- Top Songs on Nocturne: what everyone played most in the last 28 days
+- Songs count as played after 30 seconds really heard; jumping ahead no longer counts
+- Plays made offline are counted when you're back online
+- Photos you pick for covers are no longer turned sideways

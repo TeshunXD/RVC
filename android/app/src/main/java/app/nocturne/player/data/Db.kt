@@ -80,6 +80,10 @@ data class SignalEntity(
     val lastSkip: Long = 0,
 )
 
+/** A play waiting to be counted on the server. Kept per account until it arrives, however long the phone is offline. */
+@Entity(tableName = "play_events", primaryKeys = ["username", "at", "trackId"])
+data class PlayEventEntity(val username: String, val trackId: String, val at: Long, val ms: Long)
+
 /** A folder you picked; we keep its persisted read permission. */
 @Entity(tableName = "folders")
 data class FolderEntity(@PrimaryKey val uri: String, val name: String, val added: Long, val songCount: Int = 0)
@@ -177,6 +181,18 @@ interface SignalDao {
 }
 
 @Dao
+interface PlayEventDao {
+    @Query("SELECT * FROM play_events WHERE username = :user ORDER BY at LIMIT :n") suspend fun waiting(user: String, n: Int): List<PlayEventEntity>
+    @Query("SELECT ms FROM play_events WHERE username = :user AND at = :at AND trackId = :id") suspend fun heard(user: String, at: Long, id: String): Long?
+    @Upsert suspend fun put(e: PlayEventEntity)
+    /** The same play again only raises the time heard. */
+    @Transaction suspend fun add(e: PlayEventEntity) { if ((heard(e.username, e.at, e.trackId) ?: -1) < e.ms) put(e) }
+    /** The server has it, unless more was heard meanwhile. */
+    @Query("DELETE FROM play_events WHERE username = :user AND at = :at AND trackId = :id AND ms <= :ms") suspend fun sent(user: String, id: String, at: Long, ms: Long)
+    @Query("DELETE FROM play_events WHERE username = :user") suspend fun clear(user: String)
+}
+
+@Dao
 interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY added") fun all(): Flow<List<FolderEntity>>
     @Query("SELECT * FROM folders") suspend fun allNow(): List<FolderEntity>
@@ -186,8 +202,8 @@ interface FolderDao {
 
 @Database(
     entities = [TrackEntity::class, ArtistEntity::class, PlaylistEntity::class, PlaylistItem::class, LikeEntity::class,
-        PlayCountEntity::class, HistoryEntity::class, FavArtistEntity::class, FolderEntity::class, SignalEntity::class],
-    version = 3,
+        PlayCountEntity::class, HistoryEntity::class, FavArtistEntity::class, FolderEntity::class, SignalEntity::class, PlayEventEntity::class],
+    version = 4,
     exportSchema = true,
 )
 abstract class NocturneDb : RoomDatabase() {
@@ -197,6 +213,7 @@ abstract class NocturneDb : RoomDatabase() {
     abstract fun activity(): ActivityDao
     abstract fun folders(): FolderDao
     abstract fun signals(): SignalDao
+    abstract fun playEvents(): PlayEventDao
 
     companion object {
         /**
@@ -217,7 +234,13 @@ abstract class NocturneDb : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `artists` ADD COLUMN `bio` TEXT")
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** 3 → 4: plays on their way to the server. Only adds a table. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) =
+                db.execSQL("CREATE TABLE IF NOT EXISTS `play_events` (`username` TEXT NOT NULL, `trackId` TEXT NOT NULL, `at` INTEGER NOT NULL, `ms` INTEGER NOT NULL, PRIMARY KEY(`username`, `at`, `trackId`))")
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun open(ctx: Context): NocturneDb =
             Room.databaseBuilder(ctx, NocturneDb::class.java, "nocturne.db")

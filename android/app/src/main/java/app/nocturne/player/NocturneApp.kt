@@ -13,6 +13,7 @@ import app.nocturne.player.playback.SongCacheEvictor
 import app.nocturne.player.playback.AudioEffects
 import app.nocturne.player.playback.EqSettings
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import app.nocturne.player.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,9 @@ class Graph(val app: Application) {
     val catalog = Catalog(app, db)
     val local = LocalMusic(app, db)
     val account = Account(app, prefs, library, catalog, scope)
+    /** Public play counts, profiles and your stats. */
+    val social = Social(app.filesDir, db.playEvents(), scope, { account.user.value?.username }, { catalog.siteApi }) { path, method, body, auth, onlyAs -> account.api(path, method, body, auth, onlyAs) }
+        .also { account.beforeSignOut = it::send }
     val updates = UpdateManager(app, prefs, scope)
     /** "Listening to" on your Discord profile (Settings > Discord). */
     val discord = Discord(app, prefs, scope)
@@ -53,9 +57,17 @@ class Graph(val app: Application) {
     private fun syncWhenOnline() = runCatching {
         app.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
+                scope.launch { runCatching { social.send() }; social.refreshStats(60_000) }
                 scope.launch { if (account.user.value != null && prefs.get(Prefs.K.syncDirty, false)) runCatching { account.sync() } }
             }
         })
+    }
+
+    /** The app is on screen again. */
+    fun shown() = scope.launch {
+        social.refreshStats(60_000)
+        runCatching { social.send() }
+        if (account.user.value != null && social.mine.value == null) runCatching { social.loadMine() }
     }
 
     /** Drop cached copies that can never play again (older mixes, removed songs, the unused format). */
@@ -76,17 +88,24 @@ class Graph(val app: Application) {
     val lastError = MutableStateFlow<String?>(null)
     val ready = MutableStateFlow(false)
 
+    @Volatile internal var starting = true; private set
+
     /** Startup: last catalog first (instant + offline), then the old app's data, then the network. */
     fun start() = scope.launch {
         watchCacheLimit()
         syncWhenOnline()
+        social.loadSaved()
+        scope.launch { account.user.map { it?.username }.distinctUntilChanged().collect { social.userChanged(it) } }
         catalog.loadCached()
         ready.value = true
         runCatching { LegacyMigration(app, prefs, library, db).runIfNeeded() }
         catalog.refresh()
         runCatching { cleanCache() }
+        starting = false
         account.refreshOverrides()
         runCatching { account.sync() }
+        runCatching { social.send() }
+        social.refreshStats(60_000)
         // covers from phone music used to live in the cache; they're re-made in app storage by the scans below
         runCatching { File(app.cacheDir, "art").takeIf { it.exists() }?.deleteRecursively() }
         if (prefs.get(Prefs.K.deviceMusic, false) && local.hasAudioPermission()) runCatching { local.scanDevice() }

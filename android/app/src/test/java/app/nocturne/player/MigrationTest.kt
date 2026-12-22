@@ -51,7 +51,7 @@ class MigrationTest {
     }
 
     @Test fun everySchemaVersionHasAMigration() {
-        val latest = schema(3).getInt("version")
+        val latest = schema(4).getInt("version")
         for (v in 1 until latest) assertTrue("no migration from version $v", NocturneDb.MIGRATIONS.any { it.startVersion == v && it.endVersion == v + 1 })
     }
 
@@ -69,7 +69,7 @@ class MigrationTest {
             assertEquals(listOf("t1"), db.playlists().itemsOf("p1").map { it.trackId })
             assertEquals("Song (feat. B)", db.tracks().get("t1")?.title)
             assertEquals("Music", db.folders().allNow().single().name)
-            assertEquals(3, withContext(Dispatchers.IO) { db.openHelper.readableDatabase.version })
+            assertEquals(4, withContext(Dispatchers.IO) { db.openHelper.readableDatabase.version })
 
             db.artists().upsert(listOf(ArtistEntity("A", null, "About A")))
             assertEquals("About A", db.artists().all().first().single().bio)
@@ -78,6 +78,9 @@ class MigrationTest {
             db.signals().ensure("t1"); db.signals().addSkip("t1", 10); db.signals().addComplete("t1")
             val sig = db.signals().all().first().single()
             assertEquals(1, sig.skips); assertEquals(1, sig.completes); assertEquals(10L, sig.lastSkip)
+
+            db.playEvents().add(PlayEventEntity("me", "t1", 20, 30_000))
+            assertEquals("t1", db.playEvents().waiting("me", 10).single().trackId)
         } finally { db.close() }
     }
 }

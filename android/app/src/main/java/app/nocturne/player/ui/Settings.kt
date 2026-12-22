@@ -84,12 +84,13 @@ fun SettingsScreen() {
         item { Group("Account") }
         item {
             if (user == null) {
-                Setting("Not signed in", "Sign in to keep your playlists, likes and history in sync with the website and your other devices.") {
+                Setting("Not signed in", "Sign in to keep your playlists, likes and history in sync with the website and your other devices, count your plays and set up a profile.") {
                     Button(onClick = { signIn = true }, shape = RoundedCornerShape(50)) { Text("Sign in") }
                 }
             } else {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Text(user!!.username.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+                    Box(Modifier.size(44.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { Text(user!!.username.take(1).uppercase(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        myPicture()?.let { coil3.compose.AsyncImage(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize().clip(CircleShape)) } }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(user!!.username, fontWeight = FontWeight.SemiBold)
@@ -97,6 +98,12 @@ fun SettingsScreen() {
                     }
                     IconButton(onClick = { app.scope.launch { runCatching { g.account.sync() }.onFailure { app.toast(it.message ?: "Sync failed") }.onSuccess { app.toast("Synced") } } }) { Icon(Icons.Default.Sync, "Sync now") }
                 }
+                val profile by g.social.mine.collectAsState()
+                Setting("Your profile", if (profile?.public == true) "Public. Other people can find you" else "Private. Only you can see it") {
+                    TextButton(onClick = { app.user(user!!.username) }) { Text("View") }
+                    TextButton(onClick = { app.go("profile/edit/false") }) { Text("Edit") }
+                }
+                SettingLink("Your stats") { app.go("stats") }
                 SettingLink("Change password") { changePw = true }
                 SettingLink("Switch account") { signIn = true }
                 SettingLink("Sign out") { confirm = "signout" }
@@ -200,7 +207,7 @@ fun SettingsScreen() {
         "signout" -> ConfirmDialog("Sign out?", "Your account's library stays on the server. This phone goes back to the library you had before signing in.", "Sign out", { confirm = null }) {
             confirm = null; app.scope.launch { g.account.signOut(); app.toast("Signed out") }
         }
-        "history" -> ConfirmDialog("Clear listening history?", "Recently played, play counts and skips will be cleared.", "Clear", { confirm = null }) { confirm = null; g.library.clearHistory() }
+        "history" -> ConfirmDialog("Clear listening history?", "Recently played, play counts, skips and your stats will be cleared. The public totals on songs and artists stay.", "Clear", { confirm = null }) { confirm = null; app.clearHistory() }
         "likes" -> ConfirmDialog("Clear Liked Songs?", "All songs will be removed from Liked Songs.", "Clear", { confirm = null }) { confirm = null; g.library.clearLikes() }
         "cache" -> ConfirmDialog("Clear song cache?", "Songs will download again next time you play them.", "Clear", { confirm = null }) {
             confirm = null

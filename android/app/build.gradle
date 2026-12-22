@@ -156,6 +156,7 @@ tasks.withType(Test).configureEach {
     testLogging { events "failed" }
     // screenshot tests render the whole app and are slow; run them with -Pscreenshots
     systemProperty "nocturne.screenshots", project.hasProperty("screenshots") ? "true" : "false"
+    systemProperty "nocturne.api", project.findProperty("nocturne.api") ?: ""
     // Robolectric loads native graphics before the test can skip itself, and that can abort the JVM:
     // leave the screenshot classes out entirely unless they were asked for
     if (!project.hasProperty("screenshots")) filter { excludeTestsMatching "*.Screenshot*" }

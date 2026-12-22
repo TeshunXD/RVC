@@ -67,7 +67,9 @@ private fun Avatar() {
     val app = LocalApp.current
     val user by app.graph.account.user.collectAsState()
     Box(Modifier.padding(end = 8.dp).size(34.dp).clip(CircleShape).background(if (user != null) LocalAccent.current else N.elev2).clickable { app.go("settings") }, Alignment.Center) {
-        if (user != null) Text(user!!.username.take(1).uppercase(), style = T.headline.copy(fontSize = 15.sp))
+        val pic = myPicture()
+        if (user != null && pic != null) coil3.compose.AsyncImage(pic, "Account and settings", contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+        else if (user != null) Text(user!!.username.take(1).uppercase(), style = T.headline.copy(fontSize = 15.sp))
         else Icon(Icons.Rounded.Person, "Account and settings", tint = N.sub, modifier = Modifier.size(22.dp))
     }
 }
@@ -121,6 +123,7 @@ fun HomeScreen() {
                 SongGridShelf(most)
             }
         }
+        item { ChartShelf() }
         home.because.forEach { b ->
             item(key = b.key) {
                 ReasonHeader(b.title, b.reason, onDismiss = { no(b.key, b.title) })
@@ -552,6 +555,7 @@ fun SearchScreen() {
         delay(120)
         value = withContext(Dispatchers.Default) { Search.run(l, needle) }
     }
+    val people = rememberPeople(needle)
     val settled = res.query == needle  // results on screen are for what's typed now
     val songs = res.songs; val artists = res.artists; val albums = res.albums; val playlists = res.playlists
 
@@ -592,7 +596,7 @@ fun SearchScreen() {
             SegmentedControl(listOf("Top Results", "Songs", "Artists", "Albums"), scope) { scope = it }
         }
         if (!settled && res.isEmpty) return@LargeTitlePage   // first results still coming: no "No Results" flash
-        if (res.isEmpty) {
+        if (res.isEmpty && people.isEmpty()) {
             item { EmptyState(Icons.Rounded.SearchOff, "No Results", "Try a new search.") }
             return@LargeTitlePage
         }
@@ -604,6 +608,7 @@ fun SearchScreen() {
             ListRow(a.name, kind(a) + " · " + a.artist, { keep(q.trim()); app.album(a.name) }, { Art(a.art, 56.dp) })
         }
         if (all && playlists.isNotEmpty()) items(playlists) { p -> ListRow(p.p.name, "Playlist", { app.playlist(p.p.id) }, { PlaylistArt(p.p.image, p.trackIds, 56.dp) }) }
+        if (all) items(people, key = { "u" + it.username }) { p -> ListRow(p.name, "Profile", { keep(q.trim()); app.user(p.username) }, { Face(p, 56.dp) }) }
         if (all && res.genres.isNotEmpty()) items(res.genres.take(3), key = { "g$it" }) { gname ->
             ListRow(gname, "Genre", { keep(q.trim()); app.go("genre/${android.net.Uri.encode(gname)}") }, { Art(l.tracks.firstOrNull { it.genre == gname }?.artUri, 56.dp, icon = Icons.Rounded.Category) })
         }
@@ -680,7 +685,7 @@ fun CollectionPage(
 }
 
 @Composable
-private fun MoreCircle(content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+internal fun MoreCircle(content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         CircleButton(Icons.Rounded.MoreHoriz, "More", { open = true }, 34.dp, iconSize = 22.dp, background = Color.Black.copy(.28f))
@@ -689,7 +694,7 @@ private fun MoreCircle(content: @Composable ColumnScope.(close: () -> Unit) -> U
 }
 
 @Composable
-private fun MenuEntry(label: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) =
+internal fun MenuEntry(label: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) =
     DropdownMenuItem({ Text(label, style = T.body, color = if (destructive) Color(0xFFFF453A) else N.text) }, onClick,
         trailingIcon = { Icon(icon, null, tint = if (destructive) Color(0xFFFF453A) else N.text, modifier = Modifier.size(20.dp)) }, modifier = Modifier.widthIn(min = 240.dp))
 
@@ -705,7 +710,9 @@ fun AlbumScreen(name: String) {
     val a = l.album(name) ?: return Missing("This album isn't in your library")
     val ids = a.tracks.map { it.id }
     val allFav = ids.isNotEmpty() && ids.all { l.isLiked(it) }
-    val meta = listOfNotNull(a.tracks.firstNotNullOfOrNull { it.genre }, yearOf(a), if (a.tracks.any { it.losslessUri != null }) "Lossless" else null).joinToString(" · ")
+    val numbers = publicStats(fresh = true)
+    val meta = listOfNotNull(a.tracks.firstNotNullOfOrNull { it.genre }, yearOf(a), if (a.tracks.any { it.losslessUri != null }) "Lossless" else null).joinToString(" · ") +
+        (numbers?.total(a.tracks)?.let { "\n" + countsText(it) } ?: "")
     CollectionPage(
         a.name, a.artist, { app.artist(a.artist) }, meta, a.art, { s -> Art(a.art, s, shape = RoundedCornerShape(10.dp)) }, ids,
         menu = {
@@ -725,7 +732,8 @@ fun AlbumScreen(name: String) {
     ) {
         itemsIndexed(a.tracks, key = { _, t -> t.id }) { i, t ->
             val feat = t.featuring?.takeUnless { t.title.contains("feat", ignoreCase = true) }?.let { "feat. $it" }
-            SongRow(t, { app.player.play(ids, i) }, number = t.trackNo?.let { it % 1000 } ?: (i + 1), showArt = false, subtitle = feat)
+            val plays = numbers?.song(t)?.plays?.takeIf { it > 0 }?.let { many(it, "play") }
+            SongRow(t, { app.player.play(ids, i) }, number = t.trackNo?.let { it % 1000 } ?: (i + 1), showArt = false, subtitle = listOfNotNull(feat, plays).joinToString(" · ").ifEmpty { null })
         }
         item {
             Footer(listOf(dateOf(a.added), "${plural(a.tracks.size, "song")}, ${totalLength(a.tracks)}"))
@@ -746,9 +754,12 @@ fun PlaylistScreen(id: String) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val profile by app.graph.social.mine.collectAsState()
+    val isPublic = profile?.let { it.public && id in it.publicPlaylists } == true
     val picker = rememberImagePicker { uri -> app.graph.library.updatePlaylist(id) { it.copy(image = uri) } }
     CollectionPage(
-        p.p.name, "Nocturne", null, "Updated ${plural(tracks.size, "song")}".replace("Updated ", ""), p.p.image ?: tracks.firstOrNull()?.second?.artUri,
+        p.p.name, "Nocturne", null, plural(tracks.size, "song") + if (isPublic) " · On your public profile" else "", p.p.image ?: tracks.firstOrNull()?.second?.artUri,
         { s -> Box(Modifier.clickable { picker() }) { PlaylistArt(p.p.image, p.trackIds, s, RoundedCornerShape(10.dp)) } }, ids,
         menu = {
             MoreCircle { close ->
@@ -758,6 +769,10 @@ fun PlaylistScreen(id: String) {
                 MenuEntry(if (p.p.pinned) "Unpin" else "Pin", Icons.Rounded.PushPin) { close(); app.graph.library.updatePlaylist(id) { it.copy(pinned = !it.pinned) } }
                 MenuEntry(if (editing) "Done Reordering" else "Reorder Songs", Icons.Rounded.Reorder) { close(); editing = !editing }
                 MenuEntry("Play Last", Icons.AutoMirrored.Filled.QueueMusic) { close(); app.player.addToQueue(ids) }
+                profile?.let { me ->
+                    if (isPublic) MenuEntry("Make Private", Icons.Rounded.Lock) { close(); app.tell("${p.p.name} is private") { app.graph.social.setPlaylistPublic(id, false) } }
+                    else MenuEntry("Make Public", Icons.Rounded.Public) { close(); if (me.public) app.publishPlaylist(p.p) else sharing = true }
+                }
                 MenuEntry("Delete from Library", Icons.Rounded.Delete, destructive = true) { close(); deleting = true }
             }
         },
@@ -783,6 +798,9 @@ fun PlaylistScreen(id: String) {
             }
         }
     }
+    if (sharing) ConfirmDialog("Make this playlist public?", "This also turns on your public profile, so anyone can see your name, picture, bio and ${p.p.name}. Your likes and listening stay private unless you turn them on.", "Make Public", { sharing = false }) {
+        sharing = false; app.publishPlaylist(p.p)
+    }
     if (renaming) NameDialog("Rename Playlist", p.p.name, onDismiss = { renaming = false }) { n -> renaming = false; app.graph.library.updatePlaylist(id) { it.copy(name = n) } }
     if (deleting) ConfirmDialog("Delete Playlist?", "${p.p.name} will be removed from your library.", "Delete", { deleting = false }) {
         deleting = false; app.back(); app.graph.library.deletePlaylist(id)
@@ -795,7 +813,13 @@ fun FavoritesScreen() {
     val l = lib()
     val tracks = l.likes.mapNotNull { l.byId[it.trackId] }
     val ids = tracks.map { it.id }
-    CollectionPage("Favorite Songs", "Nocturne", null, plural(tracks.size, "song"), null, { s -> FavoritesArt(s, RoundedCornerShape(10.dp)) }, ids, menu = null,
+    val profile by app.graph.social.mine.collectAsState()
+    CollectionPage("Favorite Songs", "Nocturne", null, plural(tracks.size, "song") + (profile?.let { if (it.public && it.showLikes) " · On your public profile" else " · Only you can see this" } ?: ""), null, { s -> FavoritesArt(s, RoundedCornerShape(10.dp)) }, ids, menu = profile?.let { me -> {
+        MoreCircle { close ->
+            if (me.public && me.showLikes) MenuEntry("Hide from My Profile", Icons.Rounded.VisibilityOff) { close(); app.tell("Your favorite songs are private") { app.graph.social.saveProfile(showLikes = false) } }
+            else MenuEntry("Show on My Profile", Icons.Rounded.Visibility) { close(); app.go("profile/edit/true") }
+        }
+    } },
         third = { CircleButton(Icons.Rounded.Sensors, "Station", {
             app.player.play((tracks + tracks.flatMap { l.similarTracks(it, 2) }).distinctBy { it.id }.shuffled().map { it.id })
         }, 48.dp, tint = N.text, background = N.elev2, iconSize = 22.dp) }) {
@@ -816,7 +840,10 @@ fun ArtistScreen(name: String) {
     val state = rememberLazyListState()
     val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 380 } }
     val heroH = (LocalConfiguration.current.screenWidthDp * 1.05f).dp
-    val ids = a.tracks.map { it.id }
+    val numbers = publicStats(fresh = true)
+    // most played by everyone first; your own plays while that isn't known
+    val top = if (numbers != null) a.tracks.sortedByDescending { numbers.song(it)?.plays ?: 0 } else a.tracks
+    val ids = top.map { it.id }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 16.dp)) {
             item {
@@ -832,6 +859,14 @@ fun ArtistScreen(name: String) {
                             CircleButton(if (following) Icons.Rounded.Star else Icons.Outlined.StarOutline, if (following) "Unfollow" else "Follow",
                                 { app.graph.library.toggleFavArtist(name) }, 40.dp, if (following) LocalAccent.current else Color.White, Color.White.copy(.18f), 21.dp)
                         }
+                    }
+                }
+            }
+            numbers?.artists?.get(name)?.let { x ->
+                item {
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(many(x.listeners, "monthly listener"), style = T.headline)
+                        Text("${many(x.plays, "total play")} · ${many(x.followers, "follower")}", style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
@@ -854,12 +889,12 @@ fun ArtistScreen(name: String) {
                 item { Text(bio, style = T.subhead, color = N.sub, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) }
             }
             item { SectionHeader("Top Songs", onClick = { app.go("top/${android.net.Uri.encode(name)}") }, topPadding = 8.dp) }
-            item { SongGridShelf(a.tracks.take(12)) }
+            item { SongGridShelf(top.take(12)) }
             item { Shelf("Albums", albums.filter { kind(it) != "Single" }) { al -> Tile(al.name, yearOf(al), al.art, { app.album(al.name) }) } }
             item { Shelf("Singles & EPs", albums.filter { kind(it) == "Single" }) { al -> Tile(al.name, yearOf(al), al.art, { app.album(al.name) }) } }
             item { Shelf("Appears On", l.albums.filter { al -> al.artist != name && al.tracks.any { name in l.artistsOf(it) } }) { al -> Tile(al.name, al.artist, al.art, { app.album(al.name) }) } }
             item { Shelf("Similar Artists", l.similarArtists(name).take(12)) { s -> Tile(s.name, null, s.image, { app.artist(s.name) }, size = 130.dp, round = true, icon = Icons.Rounded.Person) } }
-            item { Footer(listOf("${plural(a.tracks.size, "song")} · ${plural(a.tracks.sumOf { l.plays(it.id) }, "play")}")) }
+            item { Footer(listOf("${plural(a.tracks.size, "song")} · ${plural(a.tracks.sumOf { l.plays(it.id) }, "play")} by you")) }
         }
         AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxWidth().background(Color(0xF0101010)).statusBarsPadding().height(52.dp)) {
@@ -878,13 +913,15 @@ fun ArtistScreen(name: String) {
 fun TopSongsScreen(artist: String?) {
     val app = LocalApp.current
     val l = lib()
-    val list = (if (artist != null) l.artist(artist)?.tracks.orEmpty() else l.tracks).sortedByDescending { l.plays(it.id) * 1000 + it.added / 86_400_000 }.take(100)
+    // an artist's top songs are everyone's; without an artist these are yours
+    val numbers = if (artist != null) publicStats(fresh = true) else null
+    val list = (if (artist != null) l.artist(artist)?.tracks.orEmpty() else l.tracks).sortedByDescending { (numbers?.song(it)?.plays ?: l.plays(it.id)) * 1000L + it.added / 86_400_000 }.take(100)
     LargeTitlePage(if (artist != null) "Top Songs" else "Top Songs", back = true) {
         if (artist != null) item { Text(artist, style = T.subhead, color = N.sub, modifier = Modifier.padding(start = 20.dp, bottom = 6.dp)) }
         itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    SongRowNumbered(t, i + 1) { app.player.play(list.map { it.id }, i) }
+                    SongRowNumbered(t, i + 1, numbers?.song(t)?.plays) { app.player.play(list.map { it.id }, i) }
                 }
             }
         }
@@ -893,7 +930,7 @@ fun TopSongsScreen(artist: String?) {
 
 /** Artwork, then the chart number, then title and artist (chart layout). */
 @Composable
-private fun SongRowNumbered(t: TrackEntity, n: Int, onClick: () -> Unit) {
+internal fun SongRowNumbered(t: TrackEntity, n: Int, plays: Int? = null, onClick: () -> Unit) {
     val app = LocalApp.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Art(t.artUri, 48.dp, shape = RoundedCornerShape(5.dp)); Spacer(Modifier.width(14.dp))
@@ -904,6 +941,7 @@ private fun SongRowNumbered(t: TrackEntity, n: Int, onClick: () -> Unit) {
                     Text(t.title, style = T.row, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text((listOf(t.artist) + listOfNotNull(t.featuring)).joinToString(" & "), style = T.footnote.copy(fontSize = 14.sp), color = N.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (plays != null) Text(many(plays, "play"), style = T.footnote, color = N.sub, modifier = Modifier.padding(start = 8.dp))
                 IconButton(onClick = { app.menuFor = TrackMenuRequest(t) }) { Icon(Icons.Rounded.MoreHoriz, "More", tint = N.text, modifier = Modifier.size(22.dp)) }
                 Spacer(Modifier.width(6.dp))
             }
@@ -944,7 +982,7 @@ fun RecentScreen() {
             items(entries, key = { "h" + it.first.rowId }) { (_, t) -> SongRow(t, { app.player.play(dayIds, dayIds.indexOf(t.id)) }) }
         }
     }
-    if (clearing) ConfirmDialog("Clear Listening History?", "Recently Played and your play counts will be cleared.", "Clear", { clearing = false }) { clearing = false; app.graph.library.clearHistory() }
+    if (clearing) ConfirmDialog("Clear Listening History?", "Recently Played, your play counts and your stats will be cleared. The public totals on songs and artists stay.", "Clear", { clearing = false }) { clearing = false; app.clearHistory() }
 }
 
 @Composable

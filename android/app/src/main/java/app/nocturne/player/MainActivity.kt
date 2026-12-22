@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private lateinit var player: PlayerConnection
     private val openRequest = MutableStateFlow<String?>(null)
+    internal var navForTest: androidx.navigation.NavHostController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,7 +67,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val accentHex by graph.prefs.flow(Prefs.K.accent, "#fa2d48").collectAsState("#fa2d48")
-            NocturneTheme(parseColor(accentHex)) { Root(graph, player, openRequest) }
+            NocturneTheme(parseColor(accentHex)) { Root(graph, player, openRequest) { navForTest = it } }
         }
     }
 
@@ -85,7 +86,7 @@ class MainActivity : ComponentActivity() {
         discordReturn(intent)
     }
 
-    override fun onStart() { super.onStart(); visible = true }
+    override fun onStart() { super.onStart(); visible = true; (application as NocturneApp).graph.shown() }
     override fun onStop() { super.onStop(); visible = false }
     override fun onDestroy() { player.release(); super.onDestroy() }
 
@@ -105,8 +106,8 @@ private val tabs = listOf(
 private val tabRoutes = tabs.map { it.route } + "search"
 
 @Composable
-private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableStateFlow<String?>) {
-    val nav = rememberNavController()
+private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableStateFlow<String?>, onNav: (androidx.navigation.NavHostController) -> Unit = {}) {
+    val nav = rememberNavController().also(onNav)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val app = remember { AppState(graph, player, nav, scope, snackbar) }
@@ -150,6 +151,14 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
                 composable("recent") { RecentScreen() }
                 composable("top") { TopSongsScreen(null) }
                 composable("top/{artist}", listOf(navArgument("artist") { type = NavType.StringType })) { TopSongsScreen(it.arguments?.getString("artist")) }
+                composable("chart") { ChartScreen() }
+                composable("stats") { StatsScreen() }
+                composable("recap/{period}", listOf(navArgument("period") { type = NavType.StringType })) { RecapScreen(it.arguments?.getString("period").orEmpty()) }
+                composable("user/{name}", listOf(navArgument("name") { type = NavType.StringType })) { UserScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("user/{name}/{list}", listOf(navArgument("name") { type = NavType.StringType }, navArgument("list") { type = NavType.StringType })) {
+                    PublicPlaylistScreen(it.arguments?.getString("name").orEmpty(), it.arguments?.getString("list").orEmpty())
+                }
+                composable("profile/edit/{share}", listOf(navArgument("share") { type = NavType.BoolType })) { EditProfileScreen(it.arguments?.getBoolean("share") == true) }
                 composable("settings") { SettingsScreen() }
                 composable("equalizer") { EqualizerScreen() }
                 composable("album/{name}", listOf(navArgument("name") { type = NavType.StringType })) { AlbumScreen(it.arguments?.getString("name").orEmpty()) }

@@ -82,6 +82,28 @@ abstract class ScreenshotBase(private val size: String) {
         rule.onNodeWithContentDescription("Playing Next").performClick(); shot("12-queue")
         rule.onNodeWithContentDescription("Lyrics").performClick(); shot("13-lyrics")
     }
+
+    /** Profiles, stats and public counts, with numbers from a local copy of the server (worker/): -Pnocturne.api=http://127.0.0.1:8790 */
+    @Test fun people() {
+        val api = System.getProperty("nocturne.api").orEmpty()
+        org.junit.Assume.assumeTrue("run with -Pscreenshots -Pnocturne.api=<local server>", System.getProperty("nocturne.screenshots") == "true" && api.isNotBlank())
+        val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
+        rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 && !g.starting }
+        g.catalog.siteApi = api
+        val nav = kotlinx.coroutines.runBlocking {
+            g.social.refreshStats()
+            g.account.signIn("listener", "testpass123")
+            g.social.loadMine()
+            rule.activity.navForTest!!
+        }
+        fun open(route: String, name: String) { rule.runOnUiThread { nav.navigate(route) }; shot(name) }
+        fun down(name: String) { rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(4); shot(name) }
+        shot("20-home"); open("artist/teshun", "21-artist"); open("album/Ascension", "22-album"); open("chart", "23-chart"); open("top/teshun", "24-artist-top")
+        open("user/nightowl", "25-profile"); down("25b-profile"); open("user/listener", "26-my-profile"); open("profile/edit/true", "27-edit"); open("stats", "28-stats"); down("28b-stats")
+        open("recap/2026-12", "29-recap"); open("favorites", "30-favorites"); open("settings", "31-settings")
+        kotlinx.coroutines.runBlocking { g.account.signOut() }
+        open("stats", "32-stats-signed-out")
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

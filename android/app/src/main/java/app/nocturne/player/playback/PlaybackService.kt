@@ -98,6 +98,7 @@ class PlaybackService : MediaSessionService() {
     private var lossless = true
     private var soundCheck = true
     private var countedFor: String? = null
+    private val meter = ListenMeter()
     // the song playing at the last tick, for telling skips from songs heard through
     private var heardId: String? = null
     private var heardMs = 0L
@@ -219,6 +220,7 @@ class PlaybackService : MediaSessionService() {
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
             val prev = heardId
+            noteHeard(); meter.reset()
             // after Previous, the song you left is the next one again
             val wentBack = player.nextMediaItemIndex.let { it != C.INDEX_UNSET && player.getMediaItemAt(it).mediaId == prev }
             when (Signals.classify(reason, prev, item?.mediaId, heardMs, heardDuration, countedFor == prev, wentBack)) {
@@ -235,7 +237,7 @@ class PlaybackService : MediaSessionService() {
             g.cacheEvictor.protectedKey = item?.localConfiguration?.uri?.toString()
             tellDiscord()
         }
-        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0; saveSession(); tellDiscord() }
+        override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) retries = 0 else noteHeard(); saveSession(); tellDiscord() }
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) { if (reason == Player.DISCONTINUITY_REASON_SEEK) tellDiscord() }
         override fun onTimelineChanged(timeline: Timeline, reason: Int) { saveSession(); prefetchNext() }
         override fun onShuffleModeEnabledChanged(on: Boolean) { saveSession(); prefetchNext() }
@@ -304,15 +306,26 @@ class PlaybackService : MediaSessionService() {
         player.playWhenReady = playing
     }
 
-    /** A song counts as played after 30 s (or half of a short one), like on the website. */
+    /** A counted song was heard for longer: tell the account, for your minutes listened. */
+    private fun noteHeard() {
+        val id = meter.id ?: return
+        val at = meter.countedAt; val ms = meter.heard
+        if (meter.worthNoting()) g.scope.launch { g.social.notePlay(id, at, ms) }
+    }
+
+    /** A song counts as played once 30 s of it (or half of a short one) were heard, like on the website. */
     private suspend fun tick() {
         val item = player.currentMediaItem ?: return
         if (item.mediaId == heardId) { heardMs = player.currentPosition; heardDuration = player.duration.coerceAtLeast(0) }
+        meter.tick(item.mediaId, player.currentPosition, android.os.SystemClock.elapsedRealtime(), player.playbackParameters.speed, player.isPlaying)
         if (player.isPlaying && countedFor != item.mediaId) {
             val d = player.duration.takeIf { it > 0 } ?: return
-            if (player.currentPosition >= minOf(30_000L, d / 2)) {
+            if (meter.heard >= ListenMeter.needed(d)) {
                 countedFor = item.mediaId
-                g.library.countPlay(item.mediaId)
+                // one moment for both, so the account's history and the counted play are the same play
+                val at = System.currentTimeMillis(); val ms = meter.heard
+                if (g.library.state.value.byId[item.mediaId]?.source == "catalog") { meter.counted(at); g.scope.launch { g.social.notePlay(item.mediaId, at, ms) } }
+                g.library.countPlay(item.mediaId, at)
             }
         }
         if (player.isPlaying && System.currentTimeMillis() - lastSave > 10_000) saveSession()
@@ -342,6 +355,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        noteHeard()
         g.discord.nowPlaying(null, false, 0)
         runCatching { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(networkCallback) }
         saveSession()

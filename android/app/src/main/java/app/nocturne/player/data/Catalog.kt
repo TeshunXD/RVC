@@ -56,7 +56,7 @@ class HttpError(val code: Int, body: String) : IOException("HTTP $code ${body.ta
  */
 class Catalog(private val ctx: Context, private val db: NocturneDb) {
     private val cacheFile get() = File(ctx.filesDir, "catalog.json")
-    var siteApi: String = BuildConfig.SITE; private set
+    var siteApi: String = BuildConfig.SITE; internal set
 
     /** Refresh from the network (falls back to the saved copy). Returns false when offline with no copy. */
     suspend fun refresh(): Boolean = withContext(Dispatchers.IO) {

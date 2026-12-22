@@ -1,11 +1,11 @@
 {
- "versionName": "3.3.0",
- "versionCode": 30300,
- "url": "releases/nocturne-3.3.0.apk",
- "size": 4288243,
- "sha256": "22da6f5730f8aed41b2f51561d40347127ad54c6f8afd8ff14c55fa794d6612a",
- "notes": "- New artist: jaytune, with his single Heavy Shoulders\n- Artist pages can show a bio\n- Songs can have their own cover (Smokesome)\n- Uses the new address, nocturnemusic.pages.dev\n- New app icon (full cover, no longer zoomed in)\n- Discord: request the presence permission again (needs Social SDK enabled)\n- Playing Next: swipe a song left to remove it, with Undo; hold a song to move it; Clear with Undo",
+ "versionName": "3.4.0",
+ "versionCode": 30400,
+ "url": "releases/nocturne-3.4.0.apk",
+ "size": 4337403,
+ "sha256": "4148f1355a71bcd6ca1d332c8554550392a428337b8cc1a3e8022718ba45111b",
+ "notes": "- Artist pages show monthly listeners, total plays and followers, counted from everyone\n- Songs and albums show how many plays and likes they have\n- Your profile: pick a picture, a name and a bio, and choose what other people can see. It stays private until you turn it on\n- Look at other people's public profiles, follow them, and find them in Search\n- Make a playlist public from its menu\n- Your Stats: minutes, top songs, artists and albums, day streak and plays per day, plus a recap for each month and year\n- Top Songs on Nocturne: what everyone played most in the last 28 days\n- Songs count as played after 30 seconds really heard; jumping ahead no longer counts\n- Plays made offline are counted when you're back online\n- Photos you pick for covers are no longer turned sideways",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-22T05:22:29Z"
+ "published": "2026-12-22T15:16:19Z"
 }

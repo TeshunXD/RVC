@@ -121,6 +121,7 @@ fun LargeTitlePage(
     title: String,
     state: LazyListState = rememberLazyListState(),
     back: Boolean = false,
+    largeTitle: Boolean = true,   // false: the page shows its own heading, the bar still gets the title
     actions: @Composable RowScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
@@ -130,7 +131,7 @@ fun LargeTitlePage(
         LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBottomInset.current + 16.dp)) {
             item(key = "__title") {
                 Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 44.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    if (largeTitle) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
                         Text(title, style = T.largeTitle, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -376,6 +377,7 @@ fun TrackMenu() {
                 Column(Modifier.weight(1f)) {
                     Text(t.title, style = T.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${t.artist} — ${t.album}", style = T.footnote, color = N.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    publicStats()?.song(t)?.let { Text(countsText(it), style = T.footnote, color = N.sub) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -495,19 +497,27 @@ fun decodeDataUrl(url: String): androidx.compose.ui.graphics.ImageBitmap? = runC
 @Composable
 fun rememberImagePicker(onPicked: (String) -> Unit): () -> Unit {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val app = LocalApp.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) runCatching {
-            val src = ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it) }
+            val src = decodePicture(ctx, uri)
             val side = minOf(src.width, src.height)
             val sq = android.graphics.Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
             val small = android.graphics.Bitmap.createScaledBitmap(sq, 400, 400, true)
             val out = java.io.ByteArrayOutputStream()
             small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
             onPicked("data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
-        }
+        }.onFailure { app.toast("Couldn't open that picture") }
     }
     return { launcher.launch("image/*") }
 }
+
+/** Upright (photos remember how the phone was held) and not much bigger than needed. */
+private fun decodePicture(ctx: android.content.Context, uri: Uri): android.graphics.Bitmap =
+    if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, uri)) { d, info, _ ->
+        d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+        d.setTargetSampleSize(maxOf(1, minOf(info.size.width, info.size.height) / 800))
+    } else ctx.contentResolver.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it) }
 
 /** Soft shadow under floating artwork. */
 fun Modifier.artShadow(radius: Dp = 10.dp, elevation: Dp = 18.dp) = this.shadow(elevation, RoundedCornerShape(radius), ambientColor = Color.Black, spotColor = Color.Black)

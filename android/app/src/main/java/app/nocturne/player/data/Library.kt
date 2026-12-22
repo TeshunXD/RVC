@@ -187,9 +187,9 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
     }
 
     /** Counted once a song has played for 30 s (or half of it), like the website. */
-    suspend fun countPlay(id: String) {
+    suspend fun countPlay(id: String, at: Long = System.currentTimeMillis()) {
         db.activity().countPlay(id)
-        db.activity().addHistory(listOf(HistoryEntity(trackId = id, at = System.currentTimeMillis())))
+        db.activity().addHistory(listOf(HistoryEntity(trackId = id, at = at)))
         db.activity().trimHistory()
         changed()
     }
