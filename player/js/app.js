@@ -1299,6 +1299,7 @@ function viewArtist(name) {
     <div class="tracks" style="padding-bottom:16px"><div class="shelf-head"><h2>Popular</h2></div></div>
     ${trackTable(popular, { playsCol: true })}
     <div class="view-pad" style="padding-top:40px">
+      ${artistPics[name]?.bio ? `<section class="shelf"><div class="shelf-head"><h2>About</h2></div><p class="artist-bio">${esc(artistPics[name].bio)}</p></section>` : ""}
       ${shelf("Discography", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} • ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
       ${shelf("Fans also like", similarArtists(name).map((a) => card(a, { round: true, sub: "Worked with " + esc(name) })))}
@@ -1385,6 +1386,7 @@ function renderRight() {
         <button class="icon-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" title="${liked ? "Remove from" : "Save to"} Liked Songs">${icon(liked ? "checkCircle" : "plusCircle")}</button></div>
       <div class="rp-card"><div class="banner" style="background-image:url(${artistArt(artist).url})"><b>About the artist</b></div>
         <div class="pad"><div class="stat"><a href="#/artist/${enc(artist)}"><b>${esc(artist)}</b></a></div>
+        ${artistPics[artist]?.bio ? `<p style="margin-bottom:8px">${esc(artistPics[artist].bio)}</p>` : ""}
         <p>${coll("artist:" + artist).ids.reduce((s, id) => s + plays(id), 0).toLocaleString()} plays by you · ${plural(coll("artist:" + artist).ids.length, "song")} in your library</p></div></div>
       <div class="rp-card"><div class="pad"><h4>Credits <a href="#" data-act="credits" data-tid="${t.id}">Show all</a></h4>
         <div class="credit"><div><div class="k"><a href="#/artist/${enc(artist)}">${esc(artist)}</a></div><div class="r">Main Artist</div></div></div>
@@ -3859,7 +3861,7 @@ function mobileArtist(name, c) {
   const latest = [...main, ...appears].sort((a, b) => (byId.get(b.ids[0]).added || "").localeCompare(byId.get(a.ids[0]).added || ""))[0];
   const top = { ...c, ids: c.ids.slice(0, 10) };
   const minutes = Math.round(c.ids.reduce((s, id) => s + byId.get(id).duration, 0) / 60);
-  const about = `${name} has ${plural(c.ids.length, "song")} in your library across ${plural(main.length + appears.length, "release")}, about ${minutes} minutes of music.` +
+  const about = artistPics[name]?.bio || `${name} has ${plural(c.ids.length, "song")} in your library across ${plural(main.length + appears.length, "release")}, about ${minutes} minutes of music.` +
     (c.ids[0] ? ` Most played: ${byId.get(c.ids[0]).title}.` : "");
   return `<div class="a-hero">
       <div class="a-img" style="background-image:url(${c.art.url})"></div>

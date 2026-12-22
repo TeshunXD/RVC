@@ -79,6 +79,10 @@ def artist_photos(folder="artists"):
         raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(img), "-vf", "scale=1:1:flags=area",
                               "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
         out[img.stem] = {"image": folder + "/" + urllib.parse.quote(img.name), "rgb": list(raw[:3])}
+    bios = Path(__file__).resolve().parent / folder / "bios.json"  # {"Artist Name": "text for About"}
+    if bios.exists():
+        for name, bio in json.loads(bios.read_text(encoding="utf-8")).items():
+            out.setdefault(name, {})["bio"] = bio
     return out
 
 
@@ -137,6 +141,12 @@ def added(path):
     return lines[-1] if lines else None
 
 
+def released(tags):
+    """A full release date in the file's tags (2026-09-06) wins over the day it was uploaded."""
+    d = tags.get("date", "")
+    return d + "T12:00:00+00:00" if re.fullmatch(r"\d{4}-\d\d-\d\d", d) else None
+
+
 def version(path):
     """First 10 hex of the file's MD5: changes whenever the file does, so players and caches
     (the app's song cache, browsers) never mix an old copy with a new one."""
@@ -182,7 +192,7 @@ def main():
             "lossless": "../" + str(flac.relative_to(ROOT)) + "?v=" + version(flac) if flac.exists() else None,
             "lufs": loudness(mp3),
             "peaks": peaks(mp3),
-            "added": added(mp3),
+            "added": released(tags) or added(mp3),
             "comment": tags.get("comment"),
             "lyrics": lyrics_for(mp3),
             "track": track_no(tags),

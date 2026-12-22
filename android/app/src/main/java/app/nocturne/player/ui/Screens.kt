@@ -849,6 +849,10 @@ fun ArtistScreen(name: String) {
                     }
                 }
             }
+            a.bio?.let { bio ->
+                item { SectionHeader("About", topPadding = 8.dp) }
+                item { Text(bio, style = T.subhead, color = N.sub, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) }
+            }
             item { SectionHeader("Top Songs", onClick = { app.go("top/${android.net.Uri.encode(name)}") }, topPadding = 8.dp) }
             item { SongGridShelf(a.tracks.take(12)) }
             item { Shelf("Albums", albums.filter { kind(it) != "Single" }) { al -> Tile(al.name, yearOf(al), al.art, { app.album(al.name) }) } }

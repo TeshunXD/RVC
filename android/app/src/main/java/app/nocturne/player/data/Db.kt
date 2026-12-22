@@ -42,7 +42,7 @@ data class TrackEntity(
 )
 
 @Entity(tableName = "artists")
-data class ArtistEntity(@PrimaryKey val name: String, val imageUrl: String?)
+data class ArtistEntity(@PrimaryKey val name: String, val imageUrl: String?, val bio: String? = null)
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
@@ -187,7 +187,7 @@ interface FolderDao {
 @Database(
     entities = [TrackEntity::class, ArtistEntity::class, PlaylistEntity::class, PlaylistItem::class, LikeEntity::class,
         PlayCountEntity::class, HistoryEntity::class, FavArtistEntity::class, FolderEntity::class, SignalEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class NocturneDb : RoomDatabase() {
@@ -212,7 +212,12 @@ abstract class NocturneDb : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        /** 2 → 3: artist bios. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE `artists` ADD COLUMN `bio` TEXT")
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         fun open(ctx: Context): NocturneDb =
             Room.databaseBuilder(ctx, NocturneDb::class.java, "nocturne.db")

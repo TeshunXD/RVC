@@ -18,7 +18,7 @@ import java.io.File
 /**
  * Updating the app must keep everything people have. The old database is built exactly as version 1 of the
  * app made it (from the exported schema), filled with a library, then opened by the real [NocturneDb.open]:
- * Room runs the migrations and checks the result against version 2's schema, and throws if they differ.
+ * Room runs the migrations and checks the result against the latest schema, and throws if they differ.
  */
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
@@ -51,7 +51,7 @@ class MigrationTest {
     }
 
     @Test fun everySchemaVersionHasAMigration() {
-        val latest = schema(2).getInt("version")
+        val latest = schema(3).getInt("version")
         for (v in 1 until latest) assertTrue("no migration from version $v", NocturneDb.MIGRATIONS.any { it.startVersion == v && it.endVersion == v + 1 })
     }
 
@@ -69,7 +69,10 @@ class MigrationTest {
             assertEquals(listOf("t1"), db.playlists().itemsOf("p1").map { it.trackId })
             assertEquals("Song (feat. B)", db.tracks().get("t1")?.title)
             assertEquals("Music", db.folders().allNow().single().name)
-            assertEquals(2, withContext(Dispatchers.IO) { db.openHelper.readableDatabase.version })
+            assertEquals(3, withContext(Dispatchers.IO) { db.openHelper.readableDatabase.version })
+
+            db.artists().upsert(listOf(ArtistEntity("A", null, "About A")))
+            assertEquals("About A", db.artists().all().first().single().bio)
 
             // and the new table works
             db.signals().ensure("t1"); db.signals().addSkip("t1", 10); db.signals().addComplete("t1")

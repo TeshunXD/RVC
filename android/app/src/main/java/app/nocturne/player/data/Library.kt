@@ -10,7 +10,7 @@ import java.util.UUID
 import androidx.room.withTransaction
 
 data class Album(val name: String, val artist: String, val single: Boolean, val tracks: List<TrackEntity>, val art: String?, val added: Long, val source: String)
-data class Artist(val name: String, val image: String?, val tracks: List<TrackEntity>, val mainCount: Int)
+data class Artist(val name: String, val image: String?, val tracks: List<TrackEntity>, val mainCount: Int, val bio: String? = null)
 data class Playlist(val p: PlaylistEntity, val trackIds: List<String>)
 
 /** One consistent picture of the library for the screens. */
@@ -79,8 +79,9 @@ class Library(private val db: NocturneDb, private val prefs: Prefs, private val 
         val g = groupsFor(tracks)
         val byId = g.byId; val albums = g.albums; val artistMap = g.artistMap; val main = g.main
         val imgs = artistImgs.associate { it.name to it.imageUrl }
+        val bios = artistImgs.associate { it.name to it.bio }
         val playMap = plays.associate { it.trackId to it.count }
-        val artists = artistMap.map { (n, ts) -> Artist(n, imgs[n] ?: ts.firstNotNullOfOrNull { it.artUri.takeIf { _ -> it.artist == n } }, ts.sortedByDescending { playMap[it.id] ?: 0 }, main[n] ?: 0) }
+        val artists = artistMap.map { (n, ts) -> Artist(n, imgs[n] ?: ts.firstNotNullOfOrNull { it.artUri.takeIf { _ -> it.artist == n } }, ts.sortedByDescending { playMap[it.id] ?: 0 }, main[n] ?: 0, bios[n]) }
             .sortedWith(compareByDescending<Artist> { it.mainCount }.thenBy { it.name })
         val itemsBy = items.groupBy { it.playlistId }
         return LibraryState(tracks, byId, albums, artists,

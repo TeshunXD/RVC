@@ -126,7 +126,10 @@ class Catalog(private val ctx: Context, private val db: NocturneDb) {
                     folder = null,
                 )
             }
-            val artists = artistsJ.keys().asSequence().map { ArtistEntity(it, abs(artistsJ.getJSONObject(it).optString("image"), base)) }.toList()
+            val artists = artistsJ.keys().asSequence().map { name ->
+                val a = artistsJ.getJSONObject(name)
+                ArtistEntity(name, abs(a.optString("image"), base), a.optString("bio").takeIf { it.isNotBlank() })
+            }.toList()
             return Parsed(tracks, artists, j.optString("api").takeIf { it.isNotBlank() })
         }
     }
