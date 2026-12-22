@@ -841,6 +841,7 @@ fun ArtistScreen(name: String) {
     val collapsed by remember { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 380 } }
     val heroH = (LocalConfiguration.current.screenWidthDp * 1.05f).dp
     val numbers = publicStats(fresh = true)
+    val page = numbers?.artists?.get(name)
     // most played by everyone first; your own plays while that isn't known
     val top = if (numbers != null) a.tracks.sortedByDescending { numbers.song(it)?.plays ?: 0 } else a.tracks
     val ids = top.map { it.id }
@@ -851,7 +852,10 @@ fun ArtistScreen(name: String) {
                     ArtBox(a.image ?: albums.firstOrNull()?.art, Modifier.matchParentSize(), RoundedCornerShape(0.dp), Icons.Rounded.Person)
                     Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(.25f), 0.25f to Color.Transparent, 0.6f to Color.Transparent, 1f to Color.Black)))
                     Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(a.name, style = T.largeTitle, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp), maxLines = 2)
+                        Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(a.name, style = T.largeTitle, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false), maxLines = 2)
+                            if (page?.verified == true) { Spacer(Modifier.width(8.dp)); Seal(24.dp) }
+                        }
                         Spacer(Modifier.height(14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                             CircleButton(Icons.Rounded.Shuffle, "Shuffle", { app.player.play(ids, shuffle = true) }, 40.dp, Color.White, Color.White.copy(.18f), 20.dp)
@@ -862,11 +866,12 @@ fun ArtistScreen(name: String) {
                     }
                 }
             }
-            numbers?.artists?.get(name)?.let { x ->
+            page?.let { x ->
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(many(x.listeners, "monthly listener"), style = T.headline)
                         Text("${many(x.plays, "total play")} · ${many(x.followers, "follower")}", style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 2.dp))
+                        ArtistTools(name)
                     }
                 }
             }
@@ -884,7 +889,7 @@ fun ArtistScreen(name: String) {
                     }
                 }
             }
-            a.bio?.let { bio ->
+            (page?.bio ?: a.bio)?.let { bio ->
                 item { SectionHeader("About", topPadding = 8.dp) }
                 item { Text(bio, style = T.subhead, color = N.sub, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp)) }
             }
@@ -894,6 +899,7 @@ fun ArtistScreen(name: String) {
             item { Shelf("Singles & EPs", albums.filter { kind(it) == "Single" }) { al -> Tile(al.name, yearOf(al), al.art, { app.album(al.name) }) } }
             item { Shelf("Appears On", l.albums.filter { al -> al.artist != name && al.tracks.any { name in l.artistsOf(it) } }) { al -> Tile(al.name, al.artist, al.art, { app.album(al.name) }) } }
             item { Shelf("Similar Artists", l.similarArtists(name).take(12)) { s -> Tile(s.name, null, s.image, { app.artist(s.name) }, size = 130.dp, round = true, icon = Icons.Rounded.Person) } }
+            if (page != null) item { ArtistClaim(name, page) }
             item { Footer(listOf("${plural(a.tracks.size, "song")} · ${plural(a.tracks.sumOf { l.plays(it.id) }, "play")} by you")) }
         }
         AnimatedVisibility(collapsed, enter = fadeIn(), exit = fadeOut()) {

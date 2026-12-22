@@ -163,6 +163,10 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
                 composable("equalizer") { EqualizerScreen() }
                 composable("album/{name}", listOf(navArgument("name") { type = NavType.StringType })) { AlbumScreen(it.arguments?.getString("name").orEmpty()) }
                 composable("artist/{name}", listOf(navArgument("name") { type = NavType.StringType })) { ArtistScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("artist/{name}/stats", listOf(navArgument("name") { type = NavType.StringType })) { ArtistStatsScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("artist/{name}/claim", listOf(navArgument("name") { type = NavType.StringType })) { ArtistClaimScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("artist/{name}/bio", listOf(navArgument("name") { type = NavType.StringType })) { ArtistBioScreen(it.arguments?.getString("name").orEmpty()) }
+                composable("artist-requests") { ArtistRequestsScreen() }
                 composable("playlist/{id}", listOf(navArgument("id") { type = NavType.StringType })) { PlaylistScreen(it.arguments?.getString("id").orEmpty()) }
                 composable("genre/{name}", listOf(navArgument("name") { type = NavType.StringType })) { GenreScreen(it.arguments?.getString("name").orEmpty()) }
             }

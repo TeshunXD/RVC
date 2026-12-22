@@ -104,6 +104,7 @@ fun SettingsScreen() {
                     TextButton(onClick = { app.go("profile/edit/false") }) { Text("Edit") }
                 }
                 SettingLink("Your stats") { app.go("stats") }
+                ArtistSettings(user!!.admin)
                 SettingLink("Change password") { changePw = true }
                 SettingLink("Switch account") { signIn = true }
                 SettingLink("Sign out") { confirm = "signout" }

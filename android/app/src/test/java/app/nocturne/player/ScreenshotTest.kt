@@ -104,6 +104,30 @@ abstract class ScreenshotBase(private val size: String) {
         kotlinx.coroutines.runBlocking { g.account.signOut() }
         open("stats", "32-stats-signed-out")
     }
+
+    /** Verified artists: the same local server, where "listener" owns teshun's page and "teshun" is the admin. */
+    @Test fun artists() {
+        val api = System.getProperty("nocturne.api").orEmpty()
+        org.junit.Assume.assumeTrue("run with -Pscreenshots -Pnocturne.api=<local server>", System.getProperty("nocturne.screenshots") == "true" && api.isNotBlank())
+        val g = ApplicationProvider.getApplicationContext<NocturneApp>().graph
+        rule.waitUntil(60_000) { g.library.state.value.tracks.size > 10 && !g.starting }
+        g.catalog.siteApi = api
+        val nav = kotlinx.coroutines.runBlocking { g.social.refreshStats(); rule.activity.navForTest!! }
+        fun open(route: String, name: String, to: Int = 0) {
+            rule.runOnUiThread { nav.navigate(route) }
+            if (to > 0) { rule.waitForIdle(); rule.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(to) }
+            shot(name)
+        }
+        fun user(name: String?) = kotlinx.coroutines.runBlocking { if (name != null) { g.account.signIn(name, "testpass123"); g.social.loadMine() } else g.account.signOut() }
+        open("artist/jaytune", "40-verified"); open("artist/gage", "41-claim-signed-out", 7)
+        user("listener")
+        open("artist/teshun", "42-own"); open("artist/teshun/stats", "43-artist-stats"); open("artist/teshun/stats", "43b-artist-stats", 9); open("artist/teshun/bio", "44-bio"); open("artist/gage/claim", "45-ask")
+        open("artist/gage/stats", "46-not-yours"); open("settings", "47-settings")
+        user("teshun")
+        open("artist-requests", "48-requests"); open("artist-requests", "48b-requests", 6); open("artist/Misfortune/stats", "49-few-listeners"); open("settings", "50-admin-settings")
+        user(null)
+        open("artist/teshun/stats", "51-signed-out")
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

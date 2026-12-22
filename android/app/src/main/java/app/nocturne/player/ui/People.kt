@@ -77,11 +77,11 @@ fun AppState.clearHistory() {
     }
 }
 
-private class Loaded(val data: JSONObject?, val error: String?, val again: () -> Unit)
+internal class Loaded(val data: JSONObject?, val error: String?, val again: () -> Unit)
 
 /** A page from the server: shows what's known, loads the rest, and loads again after you change something. */
 @Composable
-private fun rememberPage(path: String?): Loaded {
+internal fun rememberPage(path: String?): Loaded {
     val s = LocalApp.current.graph.social
     val rev by s.revision.collectAsState()
     var tries by remember { mutableIntStateOf(0) }
@@ -89,7 +89,7 @@ private fun rememberPage(path: String?): Loaded {
     var error by remember(path) { mutableStateOf<String?>(null) }
     LaunchedEffect(path, rev, tries) {
         if (path == null) return@LaunchedEffect
-        try { data = s.page(path); error = null } catch (e: Account.ApiException) { error = e.message; if (e.code == 404) data = null }
+        try { data = s.page(path); error = null } catch (e: Account.ApiException) { error = e.message; if (e.code == 404 || e.code == 403) data = null }
     }
     return Loaded(data, error) { error = null; tries++ }
 }
@@ -114,14 +114,14 @@ fun Face(p: Person, size: Dp) {
 }
 
 @Composable
-private fun Pill(label: String, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = Box(
+internal fun Pill(label: String, filled: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) = Box(
     Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(if (filled) Color.White else Color.Transparent)
         .then(if (filled) Modifier else Modifier.border(1.dp, Color.White.copy(.3f), RoundedCornerShape(50))).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
     Alignment.Center,
 ) { Text(label, style = T.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (filled) Color.Black else N.text, maxLines = 1) }
 
 @Composable
-private fun Chips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) =
+internal fun Chips(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) =
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (v, l) ->
             val on = v == selected
@@ -132,12 +132,12 @@ private fun Chips(options: List<Pair<String, String>>, selected: String, onSelec
     }
 
 @Composable
-private fun Notes(vararg lines: String?) = lines.filterNotNull().filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotEmpty() }
+internal fun Notes(vararg lines: String?) = lines.filterNotNull().filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotEmpty() }
     ?.let { Text(it, style = T.footnote, color = N.sub, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) } ?: Unit
 
 /** Big number, small label, two to a row. */
 @Composable
-private fun Tiles(tiles: List<Pair<Int, String>>) = Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+internal fun Tiles(tiles: List<Pair<Int, String>>) = Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     tiles.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { (v, label) ->
@@ -149,9 +149,9 @@ private fun Tiles(tiles: List<Pair<Int, String>>) = Column(Modifier.padding(hori
     }
 }
 
-private fun songsOf(l: LibraryState, rows: List<Pair<String, Int>>) = rows.mapNotNull { (id, n) -> l.byId[id]?.let { it to n } }
+internal fun songsOf(l: LibraryState, rows: List<Pair<String, Int>>) = rows.mapNotNull { (id, n) -> l.byId[id]?.let { it to n } }
 
-private fun LazyListScope.countedSongs(app: AppState, key: String, rows: List<Pair<TrackEntity, Int>>) {
+internal fun LazyListScope.countedSongs(app: AppState, key: String, rows: List<Pair<TrackEntity, Int>>) {
     val ids = rows.map { it.first.id }
     itemsIndexed(rows, key = { _, r -> key + r.first.id }) { i, (t, n) -> SongRowNumbered(t, i + 1, n) { app.player.play(ids, i) } }
 }
@@ -163,7 +163,7 @@ private fun LazyListScope.topShelves(app: AppState, l: LibraryState, r: JSONObje
     item { Shelf("Top Albums", r.optJSONArray("albums").counts().mapNotNull { (n, c) -> l.album(n)?.let { it to c } }) { (a, c) -> Tile(a.name, many(c, "play"), a.art, { app.album(a.name) }) } }
 }
 
-private fun LazyListScope.waiting(p: Loaded, title: String) = item { if (p.error == null) LoadingRow() else EmptyState(Icons.Rounded.CloudOff, title, p.error, "Try Again", p.again) }
+internal fun LazyListScope.waiting(p: Loaded, title: String) = item { if (p.error == null) LoadingRow() else EmptyState(Icons.Rounded.CloudOff, title, p.error, "Try Again", p.again) }
 
 // ================================================================ chart
 /** Home: what everyone plays most. Not there until somebody played something. */
@@ -227,6 +227,9 @@ fun UserScreen(name: String) {
                 p.str("bio")?.let { Text(it, style = T.subhead, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp)) }
                 Text(listOfNotNull(many(p.optInt("followers"), "follower"), "%,d following".format(p.optInt("following")), if (lists.isNotEmpty()) many(lists.size, "public playlist") else null).joinToString(" · "),
                     style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 8.dp))
+                p.optJSONArray("verified").strings().filter { l.artist(it) != null }.forEach { a ->
+                    Row(Modifier.padding(top = 6.dp).clickable { app.artist(a) }, verticalAlignment = Alignment.CenterVertically) { Seal(15.dp); Text("Verified artist: $a", style = T.footnote, modifier = Modifier.padding(start = 5.dp)) }
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (you) { Pill("Edit Profile") { app.go("profile/edit/false") }; Pill("Your Stats", filled = false) { app.go("stats") } }
@@ -261,9 +264,9 @@ fun UserScreen(name: String) {
 }
 
 @Composable
-private fun NoteCard(title: String, body: String, action: String, onClick: () -> Unit) =
+internal fun NoteCard(title: String, body: String, action: String? = null, onClick: () -> Unit = {}) =
     Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(N.elev).padding(16.dp)) {
-        Text(title, style = T.headline); Text(body, style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)); Pill(action, onClick = onClick)
+        Text(title, style = T.headline); Text(body, style = T.footnote, color = N.sub, modifier = Modifier.padding(top = 2.dp, bottom = if (action != null) 12.dp else 0.dp)); if (action != null) Pill(action, onClick = onClick)
     }
 
 @Composable
@@ -356,8 +359,8 @@ fun EditProfileScreen(share: Boolean) {
 }
 
 // ================================================================ your stats
-private val longDate = DateTimeFormatter.ofPattern("MMMM d, yyyy")
-private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+internal val longDate = DateTimeFormatter.ofPattern("MMMM d, yyyy")
+internal fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 private val ranges = listOf("month" to "4 weeks", "half" to "6 months", "all" to "All time")
 
 @Composable
@@ -399,11 +402,11 @@ fun StatsScreen() {
 
 /** The last days as bars, today on the right. The busiest one is labelled; tap another to read it. */
 @Composable
-private fun DayBars(daily: List<Int>) {
+internal fun DayBars(daily: List<Int>, today: LocalDate = LocalDate.now()) {
     val max = daily.max()
     var picked by remember(daily) { mutableIntStateOf(daily.indexOf(max)) }
     val fmt = DateTimeFormatter.ofPattern("EEE, MMM d")
-    fun date(i: Int) = LocalDate.now().minusDays((daily.size - 1 - i).toLong()).format(fmt)
+    fun date(i: Int) = today.minusDays((daily.size - 1 - i).toLong()).format(fmt)
     Column(Modifier.padding(horizontal = 20.dp)) {
         Text("${date(picked)}: ${many(daily[picked], "play")}", style = T.footnote, color = N.sub, modifier = Modifier.padding(bottom = 8.dp))
         Row(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = "Plays per day, last ${daily.size} days. Most in one day: $max." }, verticalAlignment = Alignment.Bottom) {

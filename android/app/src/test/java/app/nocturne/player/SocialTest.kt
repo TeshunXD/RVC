@@ -87,6 +87,30 @@ class SocialTest {
         assertEquals("https://site/api/picture/ab", s.pictureUrl("/api/picture/ab"))
     }
 
+    @Test fun verifiedArtistsAndAnOlderServer() = runTest {
+        val old = PublicStats.parse(JSONObject("""{"tracks":{},"artists":{"teshun":{"listeners":2,"followers":1,"plays":100}}}"""))!!.artists["teshun"]!!
+        assertEquals(ArtistNumbers(2, 1, 100), old); assertFalse(old.verified); assertNull(old.bio)
+        val new = PublicStats.parse(JSONObject("""{"tracks":{},"artists":{"a":{"verified":true,"bio":"One\nTwo","owners":[{"username":"ana","name":"Ana","picture":null}]},"b":{"verified":true}}}"""))!!.artists
+        assertTrue(new["a"]!!.verified); assertEquals("One\nTwo", new["a"]!!.bio); assertEquals(listOf(Person("ana", "Ana", null)), new["a"]!!.owners)
+        assertTrue("the owner's profile is private: verified, but not by whom", new["b"]!!.verified && new["b"]!!.owners.isEmpty())
+    }
+
+    @Test fun losingAnArtistPageShowsAtOnce() = runTest {
+        val s = social()
+        answer = { _, path -> if (path == "stats") JSONObject("""{"tracks":{},"artists":{}}""") else JSONObject().put("n", calls.size) }
+        s.page("artists/teshun/stats"); s.page("artists/mine"); s.page("me/stats?tz=0")
+        val before = s.revision.value
+        s.change("artists/teshun/claim", "DELETE", null, "artists/")
+        assertNull(s.cached("artists/teshun/stats")); assertNull(s.cached("artists/mine")); assertNotNull(s.cached("me/stats?tz=0"))
+        assertTrue("open pages load again", s.revision.value > before)
+        // someone else signs in: nothing of the last account's pages stays
+        s.page("artists/mine"); answer = { _, _ -> offline() }; user = null; s.userChanged(null)
+        assertNull(s.cached("artists/mine"))
+        // the server says no: nothing is thrown away, and the reason is passed on
+        answer = { _, _ -> throw Account.ApiException("Only the artist's own account can do that", 403) }
+        assertEquals(403, runCatching { s.change("artists/teshun/bio", "PUT", JSONObject().put("bio", "x"), "artists/") }.exceptionOrNull().let { (it as Account.ApiException).code })
+    }
+
     @Test fun onlyTimeReallyHeardCounts() {
         val m = ListenMeter()
         m.tick("a", 0, 0, 1f, true)

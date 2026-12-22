@@ -11,7 +11,8 @@ import java.util.TimeZone
 
 /** Everyone's plays and likes of one song. */
 data class SongNumbers(val plays: Int, val likes: Int)
-data class ArtistNumbers(val listeners: Int, val followers: Int, val plays: Int)
+/** [verified]: an account the admin approved runs the page. [owners]: only those with a public profile. [bio]: what they wrote. */
+data class ArtistNumbers(val listeners: Int, val followers: Int, val plays: Int, val verified: Boolean = false, val owners: List<Person> = emptyList(), val bio: String? = null)
 
 /** The public counts, the same for everyone (GET /api/stats). Only totals: never who listened. */
 data class PublicStats(val songs: Map<String, SongNumbers>, val artists: Map<String, ArtistNumbers>, val chart: List<Pair<String, Int>>, val days: Int) {
@@ -26,7 +27,8 @@ data class PublicStats(val songs: Map<String, SongNumbers>, val artists: Map<Str
             val c = j.optJSONArray("chart") ?: JSONArray()
             return PublicStats(
                 t.keys().asSequence().associateWith { k -> t.getJSONObject(k).let { SongNumbers(it.optInt("plays"), it.optInt("likes")) } },
-                a.keys().asSequence().associateWith { k -> a.getJSONObject(k).let { ArtistNumbers(it.optInt("listeners"), it.optInt("followers"), it.optInt("plays")) } },
+                a.keys().asSequence().associateWith { k -> a.getJSONObject(k).let { ArtistNumbers(it.optInt("listeners"), it.optInt("followers"), it.optInt("plays"),
+                    it.optBoolean("verified"), Person.list(it.optJSONArray("owners")), it.str("bio")) } },
                 (0 until c.length()).mapNotNull { c.optJSONObject(it) }.map { it.getString("id") to it.optInt("plays") }, j.optInt("days", 28))
         }
     }
@@ -137,6 +139,14 @@ class Social(
         return api(path, "GET", null, true, null).also { pages[path] = Page(it, System.currentTimeMillis()) }
     }
     private fun forget(prefix: String) { pages.keys.filter { it.startsWith(prefix) }.forEach { pages.remove(it) }; revision.update { it + 1 } }
+
+    /** Change something on the server, then load the open pages and the public numbers again. */
+    suspend fun change(path: String, method: String, body: JSONObject? = null, vararg stale: String) {
+        api(path, method, body, true, null)
+        refreshStats()
+        stale(*stale)
+    }
+    fun stale(vararg paths: String) { pages.keys.filter { k -> paths.any { k.startsWith(it) } }.forEach { pages.remove(it) }; revision.update { it + 1 } }
 
     /** Minutes ahead of UTC, for "which day was that". */
     fun tz() = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000

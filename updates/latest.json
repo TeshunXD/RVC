@@ -1,11 +1,11 @@
 {
- "versionName": "3.4.0",
- "versionCode": 30400,
- "url": "releases/nocturne-3.4.0.apk",
- "size": 4337403,
- "sha256": "4148f1355a71bcd6ca1d332c8554550392a428337b8cc1a3e8022718ba45111b",
- "notes": "- Artist pages show monthly listeners, total plays and followers, counted from everyone\n- Songs and albums show how many plays and likes they have\n- Your profile: pick a picture, a name and a bio, and choose what other people can see. It stays private until you turn it on\n- Look at other people's public profiles, follow them, and find them in Search\n- Make a playlist public from its menu\n- Your Stats: minutes, top songs, artists and albums, day streak and plays per day, plus a recap for each month and year\n- Top Songs on Nocturne: what everyone played most in the last 28 days\n- Songs count as played after 30 seconds really heard; jumping ahead no longer counts\n- Plays made offline are counted when you're back online\n- Photos you pick for covers are no longer turned sideways",
+ "versionName": "3.5.0",
+ "versionCode": 30500,
+ "url": "releases/nocturne-3.5.0.apk",
+ "size": 4353783,
+ "sha256": "d1da0d3a4ce2236dd16ed1100eb12f954000090e4c45e4317f9b68fcd16e0e84",
+ "notes": "- Verified artists: a blue mark on artist pages whose artist is on Nocturne\n- Make music that's on here? Ask for your artist page. The admin checks every request, and you see the answer in Settings\n- Artist Stats for your own page: total plays, monthly listeners, followers, likes, plays per day and top songs, compared with the 28 days before\n- Only numbers, never who listened. Plays per day stay hidden until at least 3 different people listened\n- Write the bio on your artist page",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-22T15:16:19Z"
+ "published": "2026-12-22T15:53:23Z"
 }
