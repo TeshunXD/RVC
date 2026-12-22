@@ -31,7 +31,6 @@ De-echo: stereo de-echo in 5 pieces (0:06 – 0:43, 0:41 – 1:18, 1:16 – 1:53
 
 Levels: a few quiet lines came out too loud (up to +5.4 dB at 2:32 – 2:34), so the slow level contour (0.5 s) was brought back to the original lead's, and syllables more than 4 dB off were pulled back. The conversion also made up short sounds where the lead is nearly silent (clearest at 1:33.7 – 1:33.9 and 2:32.8); 10 such spots, 0.6 s in total, were cut down (scripts/ghostcut.py). Then matched to the original singer's level and pushed +2 dB: +0.4 dB gain. Every 10 s window is within -0.6/+0.5 dB of original singer +2 dB, every 2 s window within 3 dB. 120 ms crossfades.
 Vocal forward (scripts/vocal_forward.py): whole vocal levelled gently and raised, now -1.8 dB vs the beat (was -4.4); less box at 300/700 Hz, more presence at 3.2 kHz and air above 9 kHz. Beat untouched. Vocal fitted around the beat hits (dips over 1 dB on 0.21% of the song).
-Master (album file): pure gain to -1.0 dBTP, no limiter, -13.2 LUFS.
-Loud version (this folder, not the album file): same mix through a limiter (scripts/loud_alt.py), -9.5 LUFS; reduction 0 dB on most of the song, 4.5 dB at most.
+Master (album file): limiter (scripts/loud_alt.py), -9.5 LUFS; reduction 0 dB on most of the song, 4.5 dB at most. The earlier no-limiter master was -13.2 LUFS.
 
-Stems (at the master's gain, -0.1 dB): stem_lead_uzi.flac (final processed Uzi lead), stem_backing.flac (backing + removed echo), stem_inst.flac.
+Stems (at the no-limiter level, -0.1 dB): stem_lead_uzi.flac (final processed Uzi lead), stem_backing.flac (backing + removed echo), stem_inst.flac.
