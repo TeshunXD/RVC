@@ -1667,3 +1667,27 @@ button.more { background: none; border: 0; cursor: pointer; }
   .recap-card b { font-size: 20px; }
 }
 .pic-row [hidden] { display: none; }
+
+/* ============ Verified artists ============ */
+.seal { display: inline-flex; vertical-align: -0.12em; color: #4cb3ff; }
+.seal .ic { width: 1em; height: 1em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.a-name .seal { font-size: .62em; vertical-align: .08em; }
+.page-head h1 .seal { font-size: .7em; vertical-align: 0; }
+.artist-bio, .a-about { white-space: pre-line; overflow-wrap: anywhere; }
+.a-own { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.a-own .pill-btn, .p-artist a:hover { text-decoration: none; }
+.page-head a.pill-btn, .actions a.pill-btn, .row-btns a.pill-btn { text-decoration: none; }
+.view-pad .note-card + .fine, .view-pad .fine + .note-card { margin-top: 0; }
+.narrow > * { max-width: 820px; }
+.said { font-style: italic; color: #fff !important; overflow-wrap: anywhere; white-space: pre-line; }
+.tile .chg { display: block; margin-top: 6px; font-size: 12px; color: #ffffffb3; font-variant-numeric: tabular-nums; }
+.acct-form textarea.field.bio.tall { min-height: 140px; resize: vertical; }
+.link-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 28px; }
+.link-form label { flex: 1 1 200px; display: grid; gap: 6px; color: var(--sub); font-size: 13px; font-weight: 600; }
+.link-form .field { width: 100%; }
+@media (max-width: 760px) {
+  .note-card .row-btns { width: 100%; }
+  .note-card .row-btns .pill-btn { flex: 1; width: auto; }
+  .link-form .btn { width: 100%; }
+}

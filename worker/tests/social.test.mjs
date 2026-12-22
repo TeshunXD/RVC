@@ -1,32 +1,16 @@
 // End-to-end checks of the account, play-count and profile API against a real local Worker and D1.
-//   python3 player/build_site.py && node --test worker/tests/*.mjs
+//   python3 player/build_site.py && node --test worker/tests/*.test.mjs
 // Uses `wrangler dev` with a throwaway database; nothing here touches the live one.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { deflateSync, crc32 } from "node:zlib";
+import { api, signup, start, stop, sql, lib, BASE, DAY } from "./server.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../..");
-const dir = mkdtempSync(join(tmpdir(), "nocturne-api-"));
-const PORT = 8600 + Math.floor(Math.random() * 300);
-const BASE = `http://127.0.0.1:${PORT}`;
-const DAY = 86400000;
-const lib = JSON.parse(readFileSync(join(ROOT, "player/library.json"), "utf8"));
 const feat = lib.tracks.find((t) => t.featuring);
 const solo = lib.tracks.find((t) => !t.featuring && t.artist !== feat.artist);
 const other = lib.tracks.find((t) => t.id !== feat.id && t.id !== solo.id);
-let proc, db;
+let db;
 
-async function api(path, { method = "GET", body, token, raw } = {}) {
-  const r = await fetch(BASE + "/api/" + path, { method, headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (raw) return r;
-  return { status: r.status, ...(await r.json()) };
-}
-const signup = async (username) => (await api("signup", { method: "POST", body: { username, password: "password-" + username } })).token;
 const put = (token, data) => api("data", { method: "PUT", token, body: { data } });
 const send = (token, events) => api("plays", { method: "POST", token, body: { events } });
 const ev = (t, at, ms = 60000) => ({ track: t.id, at, ms });
@@ -44,26 +28,8 @@ const dataUrl = (buf, type = "image/png") => `data:${type};base64,${buf.toString
 const launch = Date.now();
 const old = {}, T = {};
 
-before(async () => {
-  writeFileSync(join(dir, "wrangler.json"), JSON.stringify({
-    name: "nocturne-test", compatibility_date: "2026-12-01", main: join(ROOT, "worker/index.js"),
-    assets: { directory: join(ROOT, "site"), binding: "ASSETS", run_worker_first: ["/api/*"] },
-    d1_databases: [{ binding: "DB", database_name: "t", database_id: "t" }],
-  }));
-  proc = spawn("wrangler", ["dev", "-c", join(dir, "wrangler.json"), "--port", String(PORT), "--persist-to", join(dir, "state")], { stdio: ["ignore", "pipe", "pipe"], detached: true });
-  let log = "";
-  await new Promise((ok, no) => {
-    const on = (d) => { log += d; if (/Ready on/.test(log)) ok(); };
-    proc.stdout.on("data", on); proc.stderr.on("data", on);
-    setTimeout(() => no(new Error("wrangler didn't start:\n" + log)), 60000).unref();
-  });
-  await fetch(BASE + "/api/catalog"); // creates the database file
-  const d1 = join(dir, "state/v3/d1/miniflare-D1DatabaseObject");
-  db = new DatabaseSync(join(d1, readdirSync(d1).find((f) => f.endsWith(".sqlite") && !f.startsWith("metadata"))));
-  db.exec("PRAGMA busy_timeout = 3000");
-  db.exec(readFileSync(join(ROOT, "worker/schema.sql"), "utf8"));
-});
-after(() => { db?.close(); try { process.kill(-proc.pid); } catch { /* gone */ } rmSync(dir, { recursive: true, force: true }); });
+before(async () => { db = await start(); });
+after(stop);
 
 test("without the new tables, accounts still work and stats say so", async () => {
   old.token = await signup("oldtimer");
@@ -80,8 +46,8 @@ test("without the new tables, accounts still work and stats say so", async () =>
 });
 
 test("the migration can be applied twice", () => {
-  const sql = readFileSync(join(ROOT, "worker/migrations/0001_public_stats.sql"), "utf8");
-  db.exec(sql); db.exec(sql);
+  const m = sql("migrations/0001_public_stats.sql");
+  db.exec(m); db.exec(m);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM users").get().n, 1);
 });
 

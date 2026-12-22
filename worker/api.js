@@ -15,11 +15,13 @@
 //   DELETE /api/hidden/:id                    admin only (puts it back)
 //
 // Profiles, public play counts, likes, follows and personal stats are in worker/social.js.
+// Verified artist accounts and artist stats are in worker/artists.js.
 //
 // Sessions are random bearer tokens (only their SHA-256 is stored), so the same API works from
 // the website and from the Android app, whose page lives on another origin.
 
 import { handleSocial, beforeSave, afterSave, forgetAccount } from "./social.js";
+import { handleArtists } from "./artists.js";
 
 export const ADMIN = "teshun";
 const SESSION_DAYS = 90;
@@ -159,6 +161,8 @@ export async function handleApi(request, env) {
     // ---------------------------------------------------------------- profiles, plays and stats
     const social = await handleSocial({ request, env, path, method, url, json, fail, body, isAdmin, cors: CORS, getUser: () => currentUser(request, env) });
     if (social) return social;
+    const artists = await handleArtists({ request, env, path, method, json, fail, body, isAdmin, ip, getUser: () => currentUser(request, env) });
+    if (artists) return artists;
 
     // ---------------------------------------------------------------- signed in from here
     const user = await currentUser(request, env);

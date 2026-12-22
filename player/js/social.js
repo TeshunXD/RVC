@@ -17,7 +17,7 @@ let stats = read(STATS_KEY, null), statsAt = 0;
 export const ready = () => !!stats;
 /** {plays, likes} for a Nocturne song; null when unknown (offline, or your own file). */
 export const song = (t) => (!stats || !t || t.imported || t.device ? null : stats.tracks[t.id] || { plays: 0, likes: 0 });
-/** {listeners, plays, followers} for an artist; null when unknown. */
+/** {listeners, plays, followers, verified?, owners?, bio?} for an artist; null when unknown. */
 export const artist = (name) => stats?.artists[name] || null;
 /** Most played by everyone in the last 28 days: [{id, plays}]. */
 export const chart = () => stats?.chart || [];
@@ -103,13 +103,20 @@ export function load(path, ttl = 60000) {
   if (!c) cache.set(path, (c = { data: null, error: null, at: 0, busy: false }));
   if (!c.busy && Date.now() - c.at > ttl) {
     c.busy = true;
-    api(path).then((d) => { c.data = d; c.error = null; }, (e) => { c.error = e; if (e.status === 404 || e.status === 401) c.data = null; })
+    api(path).then((d) => { c.data = d; c.error = null; }, (e) => { c.error = e; if ([401, 403, 404].includes(e.status)) c.data = null; })
       .finally(() => { c.busy = false; c.at = Date.now(); if (cache.get(path) === c) changed("page"); });
   }
   return c;
 }
 export const peek = (path) => cache.get(path)?.data || null;
 export function drop(prefix = "") { for (const k of [...cache.keys()]) if (k.startsWith(prefix)) cache.delete(k); }
+/** Change something on the server, then forget the pages that showed it and get the new public numbers. */
+export async function send(path, opts, stale = []) {
+  await api(path, opts);
+  stale.forEach(drop);
+  await refreshStats();
+  changed("page");
+}
 let who = currentUser()?.username;
 onChange((u) => { if (u?.username === who) return; who = u?.username; drop(); me = null; });
 

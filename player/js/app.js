@@ -9,6 +9,7 @@ import * as disc from "./discover.js";
 import * as discord from "./discord.js";
 import * as social from "./social.js";
 import * as people from "./people.js";
+import * as artistPages from "./artists.js";
 
 // Working name — change it here (and in index.html <title>).
 const APP_NAME = "Nocturne";
@@ -797,6 +798,8 @@ function renderView(resetScroll = true) {
   else if (r.name === "stats") html = people.viewStats();
   else if (r.name === "recap") html = people.viewRecap(r.arg);
   else if (r.name === "u") html = people.viewUser(r.arg);
+  else if (r.name === "artist-stats") html = artistPages.viewStats(r.arg);
+  else if (r.name === "artist-requests") html = artistPages.viewRequests();
   else html = viewHome();
   v.innerHTML = html;
   // a new page eases in (opacity + transform only, so it runs on the GPU at the screen's refresh rate)
@@ -1345,19 +1348,20 @@ function viewArtist(name) {
       <div class="hero-bg" style="background-image:url(${c.art.url})"></div>
       <div class="hero-card">
       <img class="art" src="${c.art.url}" alt="">
-      <div class="info"><div class="kind">Artist</div><h1 class="${titleSize(name)}">${esc(name)}</h1>
+      <div class="info"><div class="kind">${artistPages.verified(name) ? `${artistPages.seal(name)} Verified artist` : "Artist"}</div><h1 class="${titleSize(name)}">${esc(name)}</h1>
       ${people.listenersText(name) ? `<div class="meta listeners"><b title="Different accounts that played ${esc(name)} in the last ${social.chartDays()} days">${people.listenersText(name)}</b></div>` : ""}
       <div class="meta"><span class="dim">${[people.artistText(name), `${plural(total, "play")} by you`, plural(c.ids.length, "song")].filter(Boolean).join(" · ")}</span></div></div>
       </div>
     </div>
-    <div class="actions">${playBtn(c.key, "lg")}<button class="icon-btn ${Q.shuffle ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" title="Shuffle play">${icon("shuffle")}</button><button class="pill-btn ghost" data-act="fav-artist" data-v="${esc(name)}">${S.favArtists.includes(name) ? "Following" : "Follow"}</button><button class="icon-btn" data-act="coll-menu" data-ctx="${esc(c.key)}">${icon("more")}</button></div>
+    <div class="actions">${playBtn(c.key, "lg")}<button class="icon-btn ${Q.shuffle ? "on" : ""}" data-act="shuffle-ctx" data-ctx="${esc(c.key)}" title="Shuffle play">${icon("shuffle")}</button><button class="pill-btn ghost" data-act="fav-artist" data-v="${esc(name)}">${S.favArtists.includes(name) ? "Following" : "Follow"}</button>${artistPages.statsButton(name)}<button class="icon-btn" data-act="coll-menu" data-ctx="${esc(c.key)}">${icon("more")}</button></div>
     <div class="tracks" style="padding-bottom:16px"><div class="shelf-head"><h2>Popular</h2></div></div>
     ${trackTable(popular, c.ids.some((id) => social.song(byId.get(id))) ? { pub: true } : { playsCol: true })}
     <div class="view-pad" style="padding-top:40px">
-      ${artistPics[name]?.bio ? `<section class="shelf"><div class="shelf-head"><h2>About</h2></div><p class="artist-bio">${esc(artistPics[name].bio)}</p></section>` : ""}
+      ${artistPages.bioOf(name) || artistPages.owned(name) ? `<section class="shelf"><div class="shelf-head"><h2>About</h2>${artistPages.bioButton(name)}</div><p class="artist-bio">${esc(artistPages.bioOf(name))}</p></section>` : ""}
       ${shelf("Discography", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} • ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
       ${shelf("Fans also like", similarArtists(name).map((a) => card(a, { round: true, sub: "Worked with " + esc(name) })))}
+      ${artistPages.footer(name)}
     </div>`;
 }
 
@@ -1440,8 +1444,8 @@ function renderRight() {
       <div class="rp-title"><div class="tt"><div class="name"><a href="#/album/${enc(t.album)}">${esc(t.title)}</a></div><div class="by">${byline(t)}</div>${people.countsText(t) ? `<div class="by rp-nums">${people.countsText(t)}</div>` : ""}</div>
         <button class="icon-btn ${liked ? "on" : ""}" data-act="like" data-tid="${t.id}" title="${liked ? "Remove from" : "Save to"} Liked Songs">${icon(liked ? "checkCircle" : "plusCircle")}</button></div>
       <div class="rp-card"><div class="banner" style="background-image:url(${artistArt(artist).url})"><b>About the artist</b></div>
-        <div class="pad"><div class="stat"><a href="#/artist/${enc(artist)}"><b>${esc(artist)}</b></a></div>
-        ${artistPics[artist]?.bio ? `<p style="margin-bottom:8px">${esc(artistPics[artist].bio)}</p>` : ""}
+        <div class="pad"><div class="stat"><a href="#/artist/${enc(artist)}"><b>${esc(artist)}</b></a> ${artistPages.seal(artist)}</div>
+        ${artistPages.bioOf(artist) ? `<p class="artist-bio" style="margin-bottom:8px">${esc(artistPages.bioOf(artist))}</p>` : ""}
         ${people.listenersText(artist) ? `<p><b class="lit">${people.listenersText(artist)}</b></p>` : ""}
         <p>${plural(coll("artist:" + artist).ids.reduce((s, id) => s + plays(id), 0), "play")} by you · ${plural(coll("artist:" + artist).ids.length, "song")}</p></div></div>
       <div class="rp-card"><div class="pad"><h4>Credits <a href="#" data-act="credits" data-tid="${t.id}">Show all</a></h4>
@@ -2195,6 +2199,7 @@ function collMenu(key, x, y) {
       { label: "Rename", icon: "edit", run: () => { go(c.href); setTimeout(() => { const h = $(".hero h1"); if (h) { h.focus(); document.getSelection().selectAllChildren(h); } }, 50); } },
       { label: "Delete", icon: "trash", danger: true, run: () => confirmModal(`Delete from Your Library?`, `This will delete <b>${esc(c.name)}</b> from Your Library.`, "Delete", () => deletePlaylist(c.playlist.id)) });
   }
+  if (c.type === "artist") { const more = artistPages.menuItems(c.name); if (more.length) items.push("-", ...more); }
   if (c.type === "album") items.push("-", { label: "Go to artist", icon: "user", run: () => go(`#/artist/${enc(c.owner)}`) });
   if (c.type === "rec" && key !== "rec:mix") items.push("-", { label: "Not interested", icon: "close", run: () => hideShelf(key.slice(4), c.name) });
   const rm = [];
@@ -2328,6 +2333,7 @@ async function syncAccount({ quiet = true } = {}) {
         else lastSynced = JSON.stringify(account.pick(S));
       } catch (e) { if (!quiet) toast(e.message); }
       social.loadMine();
+      artistPages.preload();
       social.sendPlays();
     }
   }
@@ -2347,11 +2353,13 @@ function accountModal() {
     <div class="acct-card"><span class="avatar big">${avatarInner()}</span><div><b>${esc(u.username)}</b>${u.admin ? '<span class="badge">Admin</span>' : ""}<small>${account.isDirty() ? "Saving your library…" : "Your library is saved to your account"}</small></div></div>
     <div class="row"><div class="lbl"><b>Profile</b><small>${social.mine()?.public ? `Public${social.mine().showLikes ? ", with your liked songs" : ". Your liked songs are hidden"}` : "Private. Only you can see it"}</small></div><span class="row-btns"><button class="pill-btn ghost" data-a="view-profile">View</button><button class="pill-btn" data-a="edit-profile">Edit</button></span></div>
     <div class="row"><div class="lbl"><b>Your stats</b><small>Minutes, top songs and artists, streaks and recaps</small></div><button class="pill-btn ghost" data-a="stats">Open ${icon("chevRight")}</button></div>
+    ${artistPages.accountRows()}
     <div class="row"><div class="lbl"><b>Sound &amp; playback</b><small>Crossfade, EQ, sleep timer, look</small></div><button class="pill-btn ghost" data-a="settings">Open ${icon("chevRight")}</button></div>
     <div class="row"><div class="lbl"><b>Password</b></div><button class="pill-btn ghost" data-a="password">Change</button></div>
     <div class="row"><div class="lbl"><b>Switch account</b><small>Sign in as someone else</small></div><button class="pill-btn ghost" data-a="switch">Switch</button></div>
     <div class="row"><div class="lbl"><b>Sign out</b><small>Your library stays in your account and leaves this device</small></div><button class="pill-btn ghost" data-a="signout">Sign out</button></div>
     ${u.admin ? `<h3>Admin</h3>
+    ${artistPages.adminRow()}
     <div class="row"><div class="lbl"><b>Lyrics you've changed</b><small>${edits ? plural(edits, "song") + " use your edited lyrics" : "None yet. Use Edit lyrics on any song"}</small></div></div>
     <div class="row"><div class="lbl"><b>Removed songs</b><small>${hiddenList.length ? "Hidden from everyone" : "None"}</small></div></div>
     ${hiddenList.map((t) => `<div class="row sub"><div class="lbl"><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div><button class="pill-btn ghost" data-unhide="${esc(t.id)}">Put back</button></div>`).join("")}` : ""}
@@ -2371,6 +2379,8 @@ function accountModal() {
       catch (err) { toast(err.message); }
       return;
     }
+    const to = e.target.closest("[data-go]");
+    if (to) { m.close(); go(to.dataset.go); return; }
     const b = e.target.closest("[data-a]");
     if (!b) return;
     switch (b.dataset.a) {
@@ -2969,7 +2979,7 @@ document.addEventListener("click", (e) => {
   if (act) {
     e.preventDefault();
     e.stopPropagation();
-    if (people.act(act, a)) return;
+    if (people.act(act, a) || artistPages.act(act, a)) return;
     const r = a.getBoundingClientRect();
     switch (act) {
       case "back": history.back(); return;
@@ -3939,11 +3949,11 @@ function mobileArtist(name, c) {
   const latest = [...main, ...appears].sort((a, b) => (byId.get(b.ids[0]).added || "").localeCompare(byId.get(a.ids[0]).added || ""))[0];
   const top = { ...c, ids: c.ids.slice(0, 10) };
   const minutes = Math.round(c.ids.reduce((s, id) => s + byId.get(id).duration, 0) / 60);
-  const about = artistPics[name]?.bio || `${name} has ${plural(c.ids.length, "song")} in your library across ${plural(main.length + appears.length, "release")}, about ${minutes} minutes of music.` +
+  const about = artistPages.bioOf(name) || `${name} has ${plural(c.ids.length, "song")} in your library across ${plural(main.length + appears.length, "release")}, about ${minutes} minutes of music.` +
     (c.ids[0] ? ` Most played: ${byId.get(c.ids[0]).title}.` : "");
   return `<div class="a-hero">
       <div class="a-img" style="background-image:url(${c.art.url})"></div>
-      <h1 class="a-name">${esc(name)}</h1>
+      <h1 class="a-name">${esc(name)} ${artistPages.seal(name)}</h1>
       <div class="a-btns">
         <button class="gbtn glass" data-act="artist-about" data-v="${esc(name)}" aria-label="About">${icon("info")}</button>
         <button class="a-play" data-act="play-ctx" data-ctx="${esc(c.key)}" aria-label="Play">${icon(isCtxPlaying(c.key) ? "pause" : "play")}</button>
@@ -3951,6 +3961,7 @@ function mobileArtist(name, c) {
       </div>
       <div class="a-pill glass">${icon("wave")} ${people.listenersText(name) || `${plural(totalPlays, "play")} by you · ${plural(c.ids.length, "song")}`}</div>
       ${people.artistText(name) ? `<div class="a-nums">${people.artistText(name)}<br>${plural(totalPlays, "play")} by you · ${plural(c.ids.length, "song")}</div>` : ""}
+      ${artistPages.owned(name) ? `<div class="a-own">${artistPages.statsButton(name)}${artistPages.bioButton(name)}</div>` : ""}
     </div>
     <div class="view-pad a-body">
       ${latest ? `<div class="a-latest" data-href="${latest.href}"><img src="${latest.art.url}" alt=""><div><small>${new Date(byId.get(latest.ids[0]).added || Date.now()).getFullYear()}</small><b>${esc(latest.name)}</b><small>${plural(latest.ids.length, "song")}</small></div>
@@ -3963,6 +3974,7 @@ function mobileArtist(name, c) {
       ${shelf("Albums", main.map((a) => card(a, { sub: `${new Date(byId.get(a.ids[0]).added || Date.now()).getFullYear()} · ${a.kind}` })))}
       ${shelf("Appears on", appears.map((a) => card(a)))}
       ${shelf("Fans also like", similarArtists(name).map((a) => card(a, { round: true, sub: "Artist" })))}
+      ${artistPages.footer(name)}
     </div>`;
 }
 
@@ -4151,6 +4163,8 @@ function applyAccent() {
 }
 
 people.init({ esc, fmtLong, setPageColor, playBtn, card, shelf, trackRow, trackTable, trackArt, cover, coll, byId, emptyState, pageHead, modal, confirmModal, toast, renderView, createPlaylist, refreshAll, APP_NAME });
+artistPages.init({ coll, emptyState, pageHead, modal, confirmModal, toast, renderView, APP_NAME, signIn: () => signInModal(),
+  originalBio: (name) => artistPics[name]?.bio || "", artistNames: () => [...new Set(tracks.filter((t) => !t.imported && !t.device).flatMap(artistsOf))].sort((a, b) => a.localeCompare(b)) });
 let booted = false;
 // numbers or a page arrived from the server: redraw what shows them, without disturbing typing
 social.onUpdate((what) => {
@@ -4158,13 +4172,13 @@ social.onUpdate((what) => {
   const r = route().name;
   if (what === "me") { $("#topbar .top-right")?.removeAttribute("data-who"); renderTop(); }
   if (what === "stats") renderRight();
-  if (document.activeElement?.isContentEditable) return;
+  if (document.activeElement?.isContentEditable || document.activeElement?.closest?.("#view form")) return;
   if (r === "search") {
     const el = $("#view .search-results");
     if (what === "page" && el && route().arg.trim()) { el.innerHTML = searchResults(route().arg); syncPlaying(); }
     return;
   }
-  const uses = { stats: ["home", "discover", "artist", "album", "chart"], page: ["u", "stats", "recap", "discover"], me: ["home", "library", "liked", "playlist", "u"] }[what];
+  const uses = { stats: ["home", "discover", "artist", "album", "chart", "artist-stats"], page: ["u", "stats", "recap", "discover", "artist", "artist-stats", "artist-requests"], me: ["home", "library", "liked", "playlist", "u"] }[what];
   if (uses.includes(r)) renderView(false);
 });
 

@@ -3,18 +3,19 @@
 import * as social from "./social.js";
 import * as account from "./account.js";
 import { icon } from "./icons.js";
+import { seal } from "./artists.js";
 
 let A; // app.js helpers
 export function init(app) { A = app; }
 
-const n = (x) => (x || 0).toLocaleString();
-const many = (x, w) => `${n(x)} ${w}${x === 1 ? "" : "s"}`;
-const enc = encodeURIComponent;
-const e = (s) => A.esc(s);
-const back = (color) => { A.setPageColor(color || "#1d1530"); return `<div class="page-bg"></div>`; };
+export const n = (x) => (x || 0).toLocaleString();
+export const many = (x, w) => `${n(x)} ${w}${x === 1 ? "" : "s"}`;
+export const enc = encodeURIComponent;
+export const e = (s) => A.esc(s);
+export const back = (color) => { A.setPageColor(color || "#1d1530"); return `<div class="page-bg"></div>`; };
 const spinner = `<div class="empty-state"><p>Loading…</p></div>`;
 /** Something from the server that isn't here (yet): loading, offline, or an error. */
-const waiting = (c, title) => (c.error ? A.emptyState(title, e(c.error.message), c.error.status ? "" : `<button class="pill-btn" data-act="page-retry">Try again</button>`) : spinner);
+export const waiting = (c, title) => (c.error ? A.emptyState(title, e(c.error.message), c.error.status ? "" : `<button class="pill-btn" data-act="page-retry">Try again</button>`) : spinner);
 
 export const face = (p, cls = "") => {
   const url = social.pictureUrl(p);
@@ -57,7 +58,7 @@ export function coll(type, arg) {
 const listArt = (pl) => (pl.picture ? { url: social.pictureUrl(pl), color: "rgb(70,70,80)" } : A.byId.has(pl.trackIds[0]) ? A.trackArt(A.byId.get(pl.trackIds[0])) : A.cover("playlist:" + pl.id, { title: pl.name, subtitle: "Playlist" }));
 
 /** A numbered song list with its own number at the end of each row (your plays, everyone's plays…). */
-function songList(key, rows, label) {
+export function songList(key, rows, label) {
   const list = rows.filter(([id]) => A.byId.has(id));
   if (!list.length) return "";
   return `<div class="tracks counted" data-ctx="${e(key)}">${list.map(([id, c], i) => A.trackRow(A.byId.get(id), i, { ctx: key, compact: true, count: c, countLabel: label })).join("")}</div>`;
@@ -108,7 +109,7 @@ export function viewUser(arg) {
     : `<button class="pill-btn ${p.followed ? "ghost" : ""}" data-act="follow-user" data-user="${e(p.username)}" data-on="${p.followed ? "" : 1}">${p.followed ? "Following" : "Follow"}</button>`;
   return `${top}<div class="view-pad">
     <div class="p-head">${face(p, "huge")}<div class="p-info"><small>Profile</small><h1>${e(p.name)}</h1><p class="p-user">@${e(p.username)}</p>
-      ${p.bio ? `<p class="p-bio">${e(p.bio)}</p>` : ""}<p class="p-facts">${facts}</p></div></div>
+      ${p.bio ? `<p class="p-bio">${e(p.bio)}</p>` : ""}<p class="p-facts">${facts}</p>${p.verified?.length ? `<p class="p-facts p-artist">${seal(p.verified[0])} Verified artist: ${p.verified.map((a) => `<a href="#/artist/${enc(a)}">${e(a)}</a>`).join(", ")}</p>` : ""}</div></div>
     <div class="p-actions">${buttons}${p.public ? `<button class="pill-btn ghost" data-act="copy-link" data-link="#/u/${e(p.username)}">Copy link</button>` : ""}${account.isAdmin() && !p.you && (pic || p.bio || p.name !== p.username) ? `<button class="pill-btn ghost danger" data-act="profile-reset" data-user="${e(p.username)}">Clear name, bio and picture</button>` : ""}</div>
     ${p.you && !p.public ? `<div class="note-card">${icon("info")}<div><b>Only you can see this</b><p>Turn on your profile so other people can find you, follow you and see the songs you like. You choose what's shown.</p></div><button class="pill-btn" data-act="profile-share">Share my profile</button></div>` : ""}
     ${p.you && p.public && mine && !mine.showLikes ? `<div class="note-card">${icon("heart")}<div><b>Your liked songs are hidden</b><p>Show them here so other people can see what you like.</p></div><button class="pill-btn" data-act="likes-show">Show my likes</button></div>` : ""}
@@ -138,9 +139,14 @@ function viewList(p, id) {
 const statsPath = () => "me/stats?tz=" + social.tz();
 const recapPath = (p) => `me/recap?${p.length === 4 ? "year" : "month"}=${p}&tz=${social.tz()}`;
 const RANGES = [["month", "4 weeks"], ["half", "6 months"], ["all", "All time"]];
-const date = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
-const tile = (value, label) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
-const signInFirst = (title, text) => `${back()}<div class="view-pad">${A.pageHead(title)}${A.emptyState("Sign in to see this", text, `<button class="pill-btn" data-act="account">Sign in</button>`)}</div>`;
+export const date = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+export const tile = (value, label) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
+export const signInFirst = (title, text) => `${back()}<div class="view-pad">${A.pageHead(title)}${A.emptyState("Sign in to see this", text, `<button class="pill-btn" data-act="account">Sign in</button>`)}</div>`;
+/** One bar per day, the last one is today. `day(i)` names a day. */
+export function bars(daily, day) {
+  const max = Math.max(...daily);
+  return `<div class="bars" role="img" aria-label="Plays per day, last 28 days. Most in one day: ${max}.">${daily.map((v, i) => `<div class="bar" data-tip="${day(i)}: ${many(v, "play")}">${v === max && daily.indexOf(max) === i ? `<em>${n(v)}</em>` : ""}<i style="height:${v ? Math.max(3, (v / max) * 100) : 0}%"></i></div>`).join("")}</div><div class="bars-x"><span>${day(0)}</span><span>Today</span></div>`;
+}
 let range = "month";
 export const setRange = (r) => { range = r; };
 
@@ -167,7 +173,7 @@ export function viewStats() {
     <div class="chips page-chips">${RANGES.map(([v, l]) => `<button class="chip ${range === v ? "on" : ""}" data-act="stats-range" data-v="${v}">${l}</button>`).join("")}</div>
     ${r.plays ? `<div class="tiles">${s.minutesSince ? tile(n(r.minutes), r.minutes === 1 ? "minute" : "minutes") : ""}${tile(n(r.plays), r.plays === 1 ? "play" : "plays")}${tile(n(r.songCount), r.songCount === 1 ? "song" : "songs")}${tile(n(r.artistCount), r.artistCount === 1 ? "artist" : "artists")}${tile(n(s.streak.now), "day streak")}${s.streak.longest > s.streak.now ? tile(n(s.streak.longest), "longest streak, 6 months") : ""}</div>
       ${partial || mins ? `<p class="fine">${[partial, mins].filter(Boolean).join(" ")}</p>` : ""}` : A.emptyState("Nothing played in this time", "Play a song for 30 seconds and it counts here.", `<a class="pill-btn" href="#/discover">Find something to play</a>`)}
-    ${max && range === "month" ? `<section class="shelf"><div class="shelf-head"><h2>Plays per day</h2></div><div class="bars" role="img" aria-label="Plays per day, last 28 days. Most in one day: ${max}.">${s.daily.map((v, i) => `<div class="bar" data-tip="${day(i)}: ${many(v, "play")}">${v === max && s.daily.indexOf(max) === i ? `<em>${n(v)}</em>` : ""}<i style="height:${v ? Math.max(3, (v / max) * 100) : 0}%"></i></div>`).join("")}</div><div class="bars-x"><span>${day(0)}</span><span>Today</span></div></section>` : ""}
+    ${max && range === "month" ? `<section class="shelf"><div class="shelf-head"><h2>Plays per day</h2></div>${bars(s.daily, day)}</section>` : ""}
   </div>${topShelves(r, "top:" + range)}`;
 }
 

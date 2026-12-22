@@ -15,6 +15,7 @@
 //   PUT    /api/profile/playlists/:id         make a playlist public     DELETE makes it private
 //   PUT    /api/follow/:username                                          DELETE unfollows
 //   DELETE /api/u/:username/profile           admin only: clears a name, bio and picture
+// Verified artist accounts are in worker/artists.js.
 //
 // HOW IT COUNTS
 // - A play is one song heard for 30 seconds, or for half of a song shorter than a minute, by a
@@ -31,6 +32,8 @@
 // - Only counts are public. Who listened, liked or follows is never in a public answer, except on a
 //   profile whose owner switched that on.
 
+import { withArtistAccounts, artistsOf, forgetArtistAccount } from "./artists.js";
+
 const DAY = 86400000;
 export const LISTENER_DAYS = 28;
 const STATS_TTL = 60000;        // public numbers are worked out at most once a minute
@@ -46,12 +49,12 @@ const ROW_CAP = 20000;
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha = async (data) => hex(await crypto.subtle.digest("SHA-256", typeof data === "string" ? enc.encode(data) : data));
-const isMissing = (e) => /no such (table|column)/i.test(String(e?.message || e) + String(e?.cause?.message || ""));
+export const isMissing = (e) => /no such (table|column)/i.test(String(e?.message || e) + String(e?.cause?.message || ""));
 
 // ------------------------------------------------------------------ the song list
 let lib = null, libAt = 0;
 /** Songs that exist (player/library.json, shipped with the site): id → {album, artists, duration}. */
-async function library(env) {
+export async function library(env) {
   if (lib && Date.now() - libAt < 10 * 60000) return lib;
   const res = await env.ASSETS.fetch(new Request("https://site/player/library.json"));
   if (!res.ok) { if (lib) return lib; throw new Error("no song list"); }
@@ -278,13 +281,16 @@ async function countPlays(env, user, events, st) {
 }
 
 // ------------------------------------------------------------------ public numbers
-async function cached(env, key, ttl, make) {
+export async function cached(env, key, ttl, make) {
   const row = await env.DB.prepare("SELECT body, at FROM stats_cache WHERE key = ?").bind(key).first();
   if (row && Date.now() - row.at < ttl) return JSON.parse(row.body);
   const val = await make();
   await env.DB.prepare("INSERT OR REPLACE INTO stats_cache (key, body, at) VALUES (?, ?, ?)").bind(key, JSON.stringify(val), Date.now()).run();
   return val;
 }
+
+/** The public numbers, worked out at most once a minute. */
+export const publicNumbers = (env) => cached(env, "public", STATS_TTL, () => publicStats(env));
 
 async function publicStats(env) {
   await importPending(env);
@@ -389,13 +395,13 @@ async function recap(env, user, params, tz) {
 }
 
 // ------------------------------------------------------------------ profiles
-const clean = (s, max, lines = false) => {
+export const clean = (s, max, lines = false) => {
   let v = String(s ?? "").normalize("NFC").replace(/[\u202a-\u202e\u2066-\u2069\u200b\u200e\u200f\ufeff]/g, "");
   v = lines ? v.replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").replace(/\n{2,}/g, "\n") : v.replace(/[\u0000-\u001f\u007f\s]+/g, " ");
   return [...v.trim()].slice(0, max).join("");
 };
 const picUrl = (id) => (id ? "/api/picture/" + id : null);
-const card = (r) => ({ username: r.username, name: r.name || r.username, picture: picUrl(r.picture) });
+export const card = (r) => ({ username: r.username, name: r.name || r.username, picture: picUrl(r.picture) });
 
 /** What the bytes really are, whatever they claim to be, with the size in pixels. Null = not a picture we take. */
 export function sniffImage(b) {
@@ -484,6 +490,7 @@ async function publicProfile(env, username, viewer) {
     followers: count(followers), following: count(following), followed: count(you) > 0,
     playlists: pls.results.map((r) => publicList(r, seen.tracks)),
     likes: p.show_likes ? likes.results.map((r) => r.track_id).filter((id) => seen.tracks.has(id)) : null,
+    verified: await artistsOf(env, p.id),
     activity: p.show_activity ? { month: topOf(month), all: topOf(all) } : null,
   };
 }
@@ -507,6 +514,7 @@ async function myProfile(env, user) {
 // ------------------------------------------------------------------ account removal
 /** Everything personal goes with the account. Public totals keep their (nameless) plays; likes and followers drop. */
 export async function forgetAccount(env, userId) {
+  await forgetArtistAccount(env, userId);
   try {
     const db = env.DB;
     const liked = (await db.prepare("SELECT track_id FROM likes WHERE user_id = ?").bind(userId).all()).results.map((r) => r.track_id);
@@ -532,7 +540,7 @@ export async function handleSocial({ request, env, path, method, url, json, fail
     const db = env.DB;
     let m;
     // ---- for everyone, signed in or not
-    if (path === "/api/stats" && method === "GET") return json(await cached(env, "public", STATS_TTL, () => publicStats(env)), 200, { "Cache-Control": "public, max-age=30" });
+    if (path === "/api/stats" && method === "GET") return json(await withArtistAccounts(env, await publicNumbers(env)), 200, { "Cache-Control": "public, max-age=30" });
     if ((m = /^\/api\/picture\/([0-9a-f]{32})$/.exec(path)) && method === "GET") {
       const r = await db.prepare("SELECT type, data FROM pictures WHERE id = ?").bind(m[1]).first();
       if (!r) return fail(404, "Not found");
