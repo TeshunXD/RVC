@@ -30,6 +30,7 @@ import app.nocturne.player.data.Account
 import app.nocturne.player.data.LocalMusic
 import app.nocturne.player.data.Prefs
 import app.nocturne.player.playback.SongCacheEvictor
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import app.nocturne.player.update.UpdateState
 import kotlinx.coroutines.Dispatchers
@@ -173,13 +174,20 @@ fun SettingsScreen() {
         item {
             var busy by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("New songs load when you open the app.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text("New songs load by themselves while the app is open.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
                 OutlinedButton(enabled = !busy, onClick = {
                     busy = true
                     app.scope.launch {
+                        val had = g.library.state.value.tracks.map { it.id }.toSet()
                         val ok = try { g.catalog.fetch() } finally { busy = false }
-                        app.toast(if (ok) "Songs are up to date" else "Couldn't load the song list. Check your connection.")
+                        val new = if (ok) g.db.tracks().all().first().count { it.source == "catalog" && it.id !in had } else 0
+                        app.toast(when {
+                            !ok -> "Couldn't load the song list. Check your connection."
+                            new > 0 -> "${plural(new, "new song")} added"
+                            g.catalog.live -> "Songs are up to date"
+                            else -> "No new songs yet. Brand new ones can take 5 minutes, so try again soon."
+                        })
                     }
                 }, shape = RoundedCornerShape(50)) { Text(if (busy) "Refreshing" else "Refresh songs") }
             }

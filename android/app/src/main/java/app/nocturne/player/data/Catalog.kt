@@ -54,10 +54,14 @@ class HttpError(val code: Int, body: String) : IOException("HTTP $code ${body.ta
  * The Nocturne song list (player/library.json on GitHub). Songs stream from there; nothing is
  * bundled in the APK. The last copy is kept so the app opens and plays downloads offline.
  */
-class Catalog(private val ctx: Context, private val db: NocturneDb, private val url: String = BuildConfig.CATALOG) {
+class Catalog(private val ctx: Context, private val db: NocturneDb, private val url: String = BuildConfig.CATALOG,
+              private val liveUrl: String = BuildConfig.CATALOG_LIVE) {
     private val lock = kotlinx.coroutines.sync.Mutex()
     /** When the list last came from the network (elapsed ms; 0 = not since the app started). */
     @Volatile private var fetchedAt = 0L
+    /** When [liveUrl] last answered, and whether the last fetch came from it. */
+    @Volatile private var liveAt = 0L
+    @Volatile var live = false; private set
     private val cacheFile get() = File(ctx.filesDir, "catalog.json")
     var siteApi: String = BuildConfig.SITE; internal set
 
@@ -72,16 +76,25 @@ class Catalog(private val ctx: Context, private val db: NocturneDb, private val 
      * Gets the newest list. Android keeps the app's process alive long after it leaves the screen, so this also
      * runs whenever the app is opened again, not only when the process starts. Returns false if it couldn't, and
      * then changes nothing. Skipped (true) if the last fetch is younger than [maxAge] ms.
+     *
+     * [url] is a CDN that keeps handing out an old list for up to 5 minutes after a change, so [liveUrl] (GitHub's
+     * API, always current) is asked first. It allows 60 requests an hour per internet connection; past that, or if
+     * it's down, the CDN is used, unless its copy could be older than the list we already have.
      */
     suspend fun fetch(maxAge: Long = 0): Boolean = withContext(Dispatchers.IO) {
         lock.lock()
         try {
             val now = android.os.SystemClock.elapsedRealtime()
             if (maxAge > 0 && fetchedAt > 0 && now - fetchedAt < maxAge) return@withContext true
-            val text = Http.get(url)
+            val fresh = try { Http.get(liveUrl, mapOf("Accept" to "application/vnd.github.raw+json")).also { parse(it, url) } }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+            live = fresh != null
+            val text = fresh ?: Http.get(url).also { parse(it, url) }
+            if (fresh == null && liveAt > 0 && now - liveAt < CDN_LAG) return@withContext true // online, but maybe older than ours
             apply(text) // a broken list fails here, before it can replace the saved copy
             cacheFile.writeText(text)
             fetchedAt = now
+            if (fresh != null) liveAt = now
             true
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false } finally { lock.unlock() }
     }
@@ -99,6 +112,8 @@ class Catalog(private val ctx: Context, private val db: NocturneDb, private val 
     data class Parsed(val tracks: List<TrackEntity>, val artists: List<ArtistEntity>, val api: String?)
 
     companion object {
+        private const val CDN_LAG = 6 * 60_000L
+
         fun abs(rel: String?, base: String): String? {
             if (rel.isNullOrBlank()) return null
             if (rel.startsWith("http")) return rel

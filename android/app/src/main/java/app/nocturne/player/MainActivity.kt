@@ -123,6 +123,8 @@ private fun Root(graph: Graph, player: PlayerConnection, openRequest: MutableSta
     LaunchedEffect(open) { if (open == "updates" || open == "settings") { app.go("settings"); openRequest.value = null } }
     LaunchedEffect(error) { error?.let { app.toast(it); graph.lastError.value = null } }
     LaunchedEffect(Unit) { delay(4000); graph.updates.check(manual = false) }
+    // new songs also turn up while the app stays open
+    LaunchedEffect(Unit) { while (true) { delay(5 * 60_000L); if (MainActivity.visible) graph.newSongs(4 * 60_000L) } }
     LaunchedEffect(update) {
         val r = (update as? UpdateState.Available)?.release ?: (update as? UpdateState.Ready)?.release ?: return@LaunchedEffect
         if (graph.prefs.get(Prefs.K.dismissedUpdate, 0) == r.versionCode) return@LaunchedEffect

@@ -58,14 +58,18 @@ class Graph(val app: Application) {
         app.getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {
                 scope.launch { runCatching { social.send() }; social.refreshStats(60_000) }
+                newSongs(60_000)
                 scope.launch { if (account.user.value != null && prefs.get(Prefs.K.syncDirty, false)) runCatching { account.sync() } }
             }
         })
     }
 
+    /** New songs, if the list is older than [maxAge] ms (startup loads its own). */
+    fun newSongs(maxAge: Long) = scope.launch { if (!starting && catalog.fetch(maxAge)) account.refreshOverrides() }
+
     /** The app is on screen again. */
     fun shown() = scope.launch {
-        if (!starting) scope.launch { if (catalog.fetch(60_000)) account.refreshOverrides() } // new songs; startup does its own
+        newSongs(60_000)
         social.refreshStats(60_000)
         runCatching { social.send() }
         if (account.user.value != null && social.mine.value == null) runCatching { social.loadMine() }

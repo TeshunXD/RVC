@@ -1,11 +1,11 @@
 {
- "versionName": "3.5.1",
- "versionCode": 30501,
- "url": "releases/nocturne-3.5.1.apk",
- "size": 4353783,
- "sha256": "722dcad2304e61665299fc092e94c978adac000b8d1ada7512ec8112e03e6ecf",
- "notes": "- New songs and albums show up every time you open the app. Before, the app could keep an old list until it was fully restarted\n- Settings has a Refresh songs button\n- Verified artists: a blue mark on artist pages whose artist is on Nocturne\n- Make music that's on here? Ask for your artist page. The admin checks every request, and you see the answer in Settings\n- Artist Stats for your own page: total plays, monthly listeners, followers, likes, plays per day and top songs, compared with the 28 days before\n- Only numbers, never who listened. Plays per day stay hidden until at least 3 different people listened\n- Write the bio on your artist page",
+ "versionName": "3.5.2",
+ "versionCode": 30502,
+ "url": "releases/nocturne-3.5.2.apk",
+ "size": 4353787,
+ "sha256": "bcf1d7fe46802e7fc33093deee6169793e06643ba875b80fa08a847dfaa43d19",
+ "notes": "- New songs show up within seconds of being added. Before, the app could be given an old song list for up to 5 minutes, and Refresh songs still said everything was up to date\n- New songs also appear while the app is open, and when your connection comes back\n- Refresh songs tells you how many songs were added\n- New songs and albums show up every time you open the app. Before, the app could keep an old list until it was fully restarted\n- Settings has a Refresh songs button\n- Verified artists: a blue mark on artist pages whose artist is on Nocturne\n- Make music that's on here? Ask for your artist page. The admin checks every request, and you see the answer in Settings\n- Artist Stats for your own page: total plays, monthly listeners, followers, likes, plays per day and top songs, compared with the 28 days before\n- Only numbers, never who listened. Plays per day stay hidden until at least 3 different people listened\n- Write the bio on your artist page",
  "minSdk": 24,
  "channel": "stable",
- "published": "2026-12-22T22:28:15Z"
+ "published": "2026-12-25T01:54:22Z"
 }

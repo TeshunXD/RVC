@@ -37,6 +37,7 @@ android {
         buildConfigField "String", "UPDATE_MANIFEST", "\"https://nocturnemusic.pages.dev/updates/latest.json\""
         buildConfigField "String", "SITE", "\"https://nocturnemusic.pages.dev\""
         buildConfigField "String", "CATALOG", "\"https://raw.githubusercontent.com/teshunxd/rvc/refs/heads/claude/dazzling-bohr-1wtejy/player/library.json\""
+        buildConfigField "String", "CATALOG_LIVE", "\"https://api.github.com/repos/teshunxd/rvc/contents/player/library.json?ref=claude/dazzling-bohr-1wtejy\""
         buildConfigField "String", "UPDATE_CHANNEL", "\"stable\""
         // Nocturne's Discord application (public id, not a secret): sign-in and "Listening to" on your profile
         buildConfigField "String", "DISCORD_APP_ID", "\"1583122631429988518\""
