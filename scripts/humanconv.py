@@ -41,8 +41,8 @@ for sec in secs.split(','):
         print(f"PIECE {s:.2f}-{e:.2f}: converted {db(seg):.1f} vs input {db(y[int(s*sr):int(e*sr)]):.1f} dB",flush=True)
 x=buf[:N];sf.write(W+'/raw_plain.wav',x,sr,subtype='FLOAT');np.save(W+'/f0src.npy',f0);np.save(W+'/f0hum.npy',fh)
 v=np.interp(np.arange(N)/sr*100,np.arange(FN),(f0>0).astype(float));uv=np.clip(gf((v<.5).astype(float),sr*.004),0,1);env=lambda z:np.sqrt(gf(z**2,sr*.012)+1e-12)
-on=(v>.5)&(env(y)>.01);G=env(x)[on].mean()/env(y)[on].mean()
+on=(v>.5)&(env(y)>.01);G=np.median(env(x)[on]/env(y)[on])
 ins=np.zeros(N)
 for sec in secs.split(','): A,B=map(float,sec.split('-'));ins[int(A*sr):int(B*sr)]=1
-if E('BREATH',1): x=x*np.sqrt(1-uv)+y*G*np.sqrt(uv)*ins
+if E('BREATH',1): x=x*np.sqrt(1-uv)+y*G*10**(E('BREATHDB',0)/20)*np.sqrt(uv)*ins
 sf.write(W+'/raw.wav',x,sr,subtype='FLOAT');print('gain',round(20*np.log10(G),1),'dB')
