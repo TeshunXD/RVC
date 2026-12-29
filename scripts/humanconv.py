@@ -19,7 +19,12 @@ def human(f0,seed):
     return out
 last={};o=F.RMVPE.get_f0
 def g(self,*a,**k):
-    f=np.asarray(o(self,*a,**k));last['f']=f;last['h']=human(f,last['seed']) if E('HUMAN',1) else f;return last['h'].copy()
+    f=np.asarray(o(self,*a,**k)).copy();pd=(len(f)-last['d']*100)/2;tt=last['s0']+(np.arange(len(f))-pd)/100
+    for z in filter(None,os.environ.get('OCTUP','').split(',')):
+        z0,z1=map(float,z.split('-'));f[(tt>=z0)&(tt<z1)]*=2   # octave-up fixes, absolute times
+    if os.environ.get('F0FILE'):   # corrected pitch line, 10 ms, absolute time; voicing stays the detector's
+        G0=np.load(os.path.join(W,os.environ['F0FILE']));j=np.clip(np.round(tt*100).astype(int),0,len(G0)-1);u=(f>0)&(G0[j]>0);f[u]=G0[j][u]
+    last['f']=f;last['h']=human(f,last['seed']) if E('HUMAN',1) else f;return last['h'].copy()
 F.RMVPE.get_f0=g;pl.RMVPE.get_f0=g
 sr=44100;y=librosa.load(W+'/dry.wav',sr=sr,mono=True)[0];N=len(y);T=N/sr;buf=np.zeros(N+sr);FN=int(T*100)+1;f0=np.zeros(FN);fh=np.zeros(FN)
 q=np.sqrt(gf(y**2,sr*.03)+1e-12);xf=int(.03*sr);vc=VoiceConverter();db=lambda x:20*np.log10(np.sqrt(np.mean(x**2))+1e-9)
@@ -29,7 +34,7 @@ for sec in secs.split(','):
         i0=int((ed[j]-3)*sr);ed[j]=(i0+np.argmin(q[i0:i0+6*sr]))/sr
     for s,e in zip(ed[:-1],ed[1:]):
         s0,e0=max(0,s-1),min(T,e+1);i=f'{W}/hc_in.wav';p=f'{W}/hc_out.wav';sf.write(i,y[int(s0*sr):int(e0*sr)],sr,subtype='FLOAT')
-        last['seed']=int(s*10);torch.manual_seed(int(s*10))
+        last['seed']=int(s*10);last['s0']=s0;last['d']=e0-s0;torch.manual_seed(int(s*10))
         if os.path.exists(p): os.remove(p)
         vc.convert_audio(audio_input_path=i,audio_output_path=p,model_path=PTH,index_path=IDXF,pitch=int(E('PITCH',0)),index_rate=E('IDX',.3),protect=E('PROTECT',.33))
         c=librosa.load(p,sr=sr,mono=True)[0];L=int((e0-s0)*sr);c=np.pad(c,(0,max(0,L-len(c))))
